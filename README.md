@@ -103,9 +103,6 @@ C++ 聊天项目实战案例，涵盖grpc，并发线程，网络编程，qt开�
 
 [day45-信令服务器实现视频通信](https://gitee.com/secondtonone1/llfcchat/blob/Season_2/%E5%BC%80%E5%8F%91%E6%96%87%E6%A1%A3/day44-webrtc%E4%BF%A1%E4%BB%A4%E6%9C%8D%E5%8A%A1%E5%99%A8%E5%AE%9E%E7%8E%B0.md)
 
-#### 赞赏
 
-您的赞赏是我更新的动力，谢谢支持！
 
-![https://cdn.llfc.club/dashang.jpg](https://cdn.llfc.club/dashang.jpg)
 
