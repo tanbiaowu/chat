@@ -36,3 +36,16 @@ ui_*.h
 client/llfcchat/release/
 bin/static/*
 
+
+# ===== 本地新增忽略 =====
+/client/llfcchat/build/
+.qtc_clangd/
+/*.png
+
+# 运行时依赖与数据库数据
+/server/ChatServer/*.dll
+/server/GateServer/*.dll
+/server/StatusServer/*.dll
+/server/GateServer/screenshot*.png
+/docker/mysql/data/
+/docker/redis/data/
