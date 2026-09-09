@@ -3,7 +3,7 @@
   <ImportGroup Label="PropertySheets" />
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
-    <IncludePath>D:\cppsoft\redis\deps\hiredis;D:\cppsoft\boost_1_81_0;D:\cppsoft\libjson\include;D:\cppsoft\mysql_connector\include;$(IncludePath)</IncludePath>
+    <IncludePath>D:\cppsoft\redis\deps\hiredis;D:\cppsoft\boost_1_81_0\include;D:\cppsoft\libjson\include;D:\cppsoft\mysql_connector\include;$(IncludePath)</IncludePath>
     <LibraryPath>D:\cppsoft\redis\lib;D:\cppsoft\libjson\lib;D:\cppsoft\boost_1_81_0\stage\lib;D:\cppsoft\mysql_connector\lib64\vs14;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup>

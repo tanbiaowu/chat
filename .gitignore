@@ -33,3 +33,19 @@ ui_*.h
 /server/VarifyServer/.idea
 /server/ChatServer/*.log
 /client/llfcchat/llfcchat.pro.user.92bdd7d
+
+# ===== 以下为本地新增忽略 =====
+# 调试/临时截图（根目录的 png）
+/*.png
+# 服务端目录下的临时截图
+server/GateServer/screenshot*.png
+# 运行时依赖 dll
+server/ChatServer/*.dll
+server/GateServer/*.dll
+server/StatusServer/*.dll
+# 客户端构建目录
+/client/llfcchat/build/
+# Docker 数据库运行时数据（不要提交）
+/docker/mysql/data/
+/docker/redis/data/
+/docker/mysql
