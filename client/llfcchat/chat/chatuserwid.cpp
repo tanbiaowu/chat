@@ -1,4 +1,4 @@
-#include "chatuserwid.h"
+﻿#include "chatuserwid.h"
 #include "ui_chatuserwid.h"
 #include "usermgr.h"
 #include <QRegularExpression>
@@ -135,5 +135,6 @@ void ChatUserWid::updateLastMsg(std::vector<std::shared_ptr<TextChatData>> msgs)
     _chat_data->SetLastMsgId(last_msg_id);
     ui->user_chat_lb->setText(last_msg);
 }
+
 
 

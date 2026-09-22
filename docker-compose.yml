@@ -1,0 +1,30 @@
+﻿services:
+  mysql:
+    image: mysql:8.0
+    container_name: llfc_mysql
+    restart: unless-stopped
+    ports:
+      - "3308:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "123456"
+      MYSQL_DATABASE: "llfc"
+      MYSQL_ROOT_HOST: "%"
+      TZ: "Asia/Shanghai"
+    volumes:
+      - ./docker/mysql/data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+
+  redis:
+    image: redis:7
+    container_name: llfc_redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    command: redis-server --requirepass "123456" --appendonly yes
+    volumes:
+      - llfc_redis_data:/data
+
+volumes:
+  llfc_mysql_data:
+  llfc_redis_data:

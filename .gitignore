@@ -49,3 +49,6 @@ bin/static/*
 /server/GateServer/screenshot*.png
 /docker/mysql/data/
 /docker/redis/data/
+
+# 运行日志
+logs/

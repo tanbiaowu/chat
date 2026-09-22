@@ -1,10 +1,12 @@
-#include "mainwindow.h"
+﻿#include "mainwindow.h"
 #include "ui_mainwindow.h"
 #include "resetdialog.h"
 #include "tcpmgr.h"
 #include <QLayout>
 #include <QMessageBox>
 #include "filetcpmgr.h"
+#include <QApplication>
+#include <QDesktopWidget>
 
 MainWindow::MainWindow(QWidget *parent) :
     QMainWindow(parent),
@@ -108,7 +110,10 @@ void MainWindow::SlotSwitchChat()
     setCentralWidget(_chat_dlg);
     _chat_dlg->show();
     _login_dlg->hide();
-    this->setMinimumSize(QSize(1050,900));
+    // 自适应当前屏幕大小，取屏幕可用区域的80%作为最小尺寸
+    QDesktopWidget *desktop = QApplication::desktop();
+    QRect screenRect = desktop->availableGeometry();
+    this->setMinimumSize(screenRect.width() * 0.8, screenRect.height() * 0.8);
     this->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     _ui_status = CHAT_UI;
     _chat_dlg->loadChatList();

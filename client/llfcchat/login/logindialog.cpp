@@ -1,4 +1,4 @@
-#include "logindialog.h"
+﻿#include "logindialog.h"
 #include "ui_logindialog.h"
 #include <QDebug>
 #include "httpmgr.h"
@@ -6,6 +6,7 @@
 #include <QRegExp>
 #include <QRegularExpression>
 #include <QPainter>
+#include <QPainterPath>
 #include "filetcpmgr.h"
 
 LoginDialog::LoginDialog(QWidget *parent) :
@@ -273,3 +274,4 @@ void LoginDialog::DelTipErr(TipErr te){
 
     showTip(_tip_errs.first(), false);
 }
+

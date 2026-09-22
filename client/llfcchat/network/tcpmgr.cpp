@@ -1,4 +1,4 @@
-#include "tcpmgr.h"
+﻿#include "tcpmgr.h"
 #include <QAbstractSocket>
 #include "usermgr.h"
 #include <QTimer>
@@ -681,6 +681,9 @@ void TcpMgr::initHandlers()
         int err = jsonObj["error"].toInt();
         if (err != ErrorCodes::SUCCESS) {
             qDebug() << "get create private chat failed, error is " << err;
+            // 加载失败也要通知界面，隐藏加载框
+            int thread_id = jsonObj["thread_id"].toInt();
+            emit sig_load_chat_msg(thread_id, 0, false, std::vector<std::shared_ptr<ChatDataBase>>());
             return;
         }
 
@@ -719,6 +722,9 @@ void TcpMgr::initHandlers()
         int err = jsonObj["error"].toInt();
         if (err != ErrorCodes::SUCCESS) {
             qDebug() << "get create private chat failed, error is " << err;
+            // 加载失败也要通知界面，隐藏加载框
+            int thread_id = jsonObj["thread_id"].toInt();
+            emit sig_load_chat_msg(thread_id, 0, false, std::vector<std::shared_ptr<ChatDataBase>>());
             return;
         }
 
@@ -820,6 +826,9 @@ void TcpMgr::initHandlers()
         int err = jsonObj["error"].toInt();
         if (err != ErrorCodes::SUCCESS) {
             qDebug() << "get create private chat failed, error is " << err;
+            // 加载失败也要通知界面，隐藏加载框
+            int thread_id = jsonObj["thread_id"].toInt();
+            emit sig_load_chat_msg(thread_id, 0, false, std::vector<std::shared_ptr<ChatDataBase>>());
             return;
         }
 
