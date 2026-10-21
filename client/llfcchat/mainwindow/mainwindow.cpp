@@ -108,8 +108,8 @@ void MainWindow::SlotSwitchChat()
     _chat_dlg = new ChatDialog();
     _chat_dlg->setWindowFlags(Qt::CustomizeWindowHint|Qt::FramelessWindowHint);
     setCentralWidget(_chat_dlg);
-    _chat_dlg->show();
     _login_dlg->hide();
+    _chat_dlg->show();
     // 自适应当前屏幕大小，取屏幕可用区域的80%作为最小尺寸
     QDesktopWidget *desktop = QApplication::desktop();
     QRect screenRect = desktop->availableGeometry();

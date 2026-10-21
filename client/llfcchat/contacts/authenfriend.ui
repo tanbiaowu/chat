@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>AuthenFriend</class>
  <widget class="QDialog" name="AuthenFriend">
@@ -508,17 +508,17 @@
   <customwidget>
    <class>CustomizeEdit</class>
    <extends>QLineEdit</extends>
-   <header>customizeedit.h</header>
+   <header>widgets/customizeedit.h</header>
   </customwidget>
   <customwidget>
    <class>ClickedBtn</class>
    <extends>QPushButton</extends>
-   <header>clickedbtn.h</header>
+   <header>widgets/clickedbtn.h</header>
   </customwidget>
   <customwidget>
    <class>ClickedOnceLabel</class>
    <extends>QLabel</extends>
-   <header>clickedoncelabel.h</header>
+   <header>widgets/clickedoncelabel.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

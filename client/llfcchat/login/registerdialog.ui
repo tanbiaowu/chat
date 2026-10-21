@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>RegisterDialog</class>
  <widget class="QDialog" name="RegisterDialog">
@@ -516,12 +516,12 @@
   <customwidget>
    <class>ClickedLabel</class>
    <extends>QLabel</extends>
-   <header>clickedlabel.h</header>
+   <header>widgets/clickedlabel.h</header>
   </customwidget>
   <customwidget>
    <class>TimerBtn</class>
    <extends>QPushButton</extends>
-   <header location="global">timerbtn.h</header>
+   <header>widgets/timerbtn.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

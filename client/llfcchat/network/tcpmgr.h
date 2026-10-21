@@ -45,14 +45,10 @@ private:
     quint16 _message_id;
     quint16 _message_len;
     QMap<ReqId, std::function<void(ReqId id, int len, QByteArray data)>> _handlers;
-    //发送队列
-    QQueue<QByteArray> _send_queue;
-    //正在发送的包
-    QByteArray  _current_block;
-    //当前已发送的字节数
-    qint64        _bytes_sent;
-    //是否正在发送
-    bool _pending;
+    QQueue<QByteArray> _send_queue;   //发送队列
+    QByteArray  _current_block;    //正在发送的包
+    qint64        _bytes_sent;      //当前已发送的字节数
+    bool _pending;     //是否正在发送
 public slots:
     void slot_tcp_close();
     void slot_tcp_connect(std::shared_ptr<ServerInfo> si);

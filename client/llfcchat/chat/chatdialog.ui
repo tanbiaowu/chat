@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>ChatDialog</class>
  <widget class="QDialog" name="ChatDialog">
@@ -332,7 +332,7 @@
       </size>
      </property>
      <property name="currentIndex">
-      <number>2</number>
+      <number>1</number>
      </property>
      <widget class="ChatPage" name="chat_page"/>
      <widget class="ApplyFriendPage" name="friend_apply_page"/>
@@ -346,56 +346,56 @@
   <customwidget>
    <class>ClickedBtn</class>
    <extends>QPushButton</extends>
-   <header>clickedbtn.h</header>
+   <header>widgets/clickedbtn.h</header>
   </customwidget>
   <customwidget>
    <class>CustomizeEdit</class>
    <extends>QLineEdit</extends>
-   <header>customizeedit.h</header>
+   <header>widgets/customizeedit.h</header>
   </customwidget>
   <customwidget>
    <class>ChatUserList</class>
    <extends>QListWidget</extends>
-   <header>chatuserlist.h</header>
+   <header>chat/chatuserlist.h</header>
   </customwidget>
   <customwidget>
    <class>SearchList</class>
    <extends>QListWidget</extends>
-   <header>searchlist.h</header>
+   <header>contacts/searchlist.h</header>
   </customwidget>
   <customwidget>
    <class>ContactUserList</class>
    <extends>QListWidget</extends>
-   <header location="global">contactuserlist.h</header>
+   <header>contacts/contactuserlist.h</header>
   </customwidget>
   <customwidget>
    <class>ApplyFriendPage</class>
    <extends>QWidget</extends>
-   <header location="global">applyfriendpage.h</header>
+   <header>contacts/applyfriendpage.h</header>
    <container>1</container>
   </customwidget>
   <customwidget>
    <class>ChatPage</class>
    <extends>QWidget</extends>
-   <header location="global">chatpage.h</header>
+   <header>chat/chatpage.h</header>
    <container>1</container>
   </customwidget>
   <customwidget>
    <class>StateWidget</class>
    <extends>QWidget</extends>
-   <header location="global">statewidget.h</header>
+   <header>widgets/statewidget.h</header>
    <container>1</container>
   </customwidget>
   <customwidget>
    <class>FriendInfoPage</class>
    <extends>QWidget</extends>
-   <header location="global">friendinfopage.h</header>
+   <header>contacts/friendinfopage.h</header>
    <container>1</container>
   </customwidget>
   <customwidget>
    <class>UserInfoPage</class>
    <extends>QWidget</extends>
-   <header location="global">userinfopage.h</header>
+   <header>contacts/userinfopage.h</header>
    <container>1</container>
   </customwidget>
  </customwidgets>

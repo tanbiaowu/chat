@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>FriendInfoPage</class>
  <widget class="QWidget" name="FriendInfoPage">
@@ -416,7 +416,7 @@
   <customwidget>
    <class>ClickedBtn</class>
    <extends>QPushButton</extends>
-   <header>clickedbtn.h</header>
+   <header>widgets/clickedbtn.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

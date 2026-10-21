@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>ApplyFriendPage</class>
  <widget class="QWidget" name="ApplyFriendPage">
@@ -121,7 +121,7 @@
   <customwidget>
    <class>ApplyFriendList</class>
    <extends>QListWidget</extends>
-   <header location="global">applyfriendlist.h</header>
+   <header>contacts/applyfriendlist.h</header>
   </customwidget>
  </customwidgets>
  <resources/>
