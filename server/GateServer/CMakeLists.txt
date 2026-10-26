@@ -63,6 +63,9 @@ target_include_directories(GateServer PRIVATE
     /usr/local/mysql-connector-cpp/include
 )
 
+# MySQL Connector 装在自定义路径，告诉链接器去哪找（ldconfig 只管运行时，链接时需要 -L）
+target_link_directories(GateServer PRIVATE /usr/local/mysql-connector-cpp/lib64)
+
 target_link_libraries(GateServer PRIVATE
     ${GRPCPP_LIBRARIES}
     ${PROTOBUF_LIBRARIES}
