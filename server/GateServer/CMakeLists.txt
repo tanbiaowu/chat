@@ -39,7 +39,7 @@ set(PROTO_SOURCES
 
 set(SERVER_SOURCES
     AsioIOServicePool.cpp
-    CSever.cpp
+    CServer.cpp
     GateServer.cpp
     ConfigMgr.cpp
     HttpConnection.cpp
