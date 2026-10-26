@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include <thread>
 #include <boost/asio.hpp>
 #include "Singleton.h"
 class AsioIOServicePool:public Singleton<AsioIOServicePool>
