@@ -69,6 +69,7 @@ target_link_libraries(GateServer PRIVATE
     ${JSONCPP_LIBRARIES}
     ${HIREDIS_LIBRARIES}
     /usr/local/mysql-connector-cpp/lib64/libmysqlcppconn8.so
+    /usr/local/mysql-connector-cpp/lib64/libmysqlcppconn.so.9
     boost_filesystem
     boost_system
     pthread
