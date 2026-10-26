@@ -25,8 +25,8 @@ add_custom_command(
     OUTPUT
         ${PROTO_GEN_DIR}/message.pb.cc
         ${PROTO_GEN_DIR}/message.grpc.pb.cc
-    COMMAND protoc --cpp_out=${PROTO_GEN_DIR} ${PROTO_FILE}
-    COMMAND protoc --grpc_out=${PROTO_GEN_DIR} --plugin=protoc-gen-grpc=/usr/bin/grpc_cpp_plugin ${PROTO_FILE}
+    COMMAND protoc -I${CMAKE_CURRENT_SOURCE_DIR} --cpp_out=${PROTO_GEN_DIR} ${PROTO_FILE}
+    COMMAND protoc -I${CMAKE_CURRENT_SOURCE_DIR} --grpc_out=${PROTO_GEN_DIR} --plugin=protoc-gen-grpc=/usr/bin/grpc_cpp_plugin ${PROTO_FILE}
     DEPENDS ${PROTO_FILE}
     COMMENT "Generating protobuf/gRPC code from message.proto"
     VERBATIM
