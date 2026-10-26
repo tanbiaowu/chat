@@ -60,7 +60,7 @@ target_include_directories(GateServer PRIVATE
     ${HIREDIS_INCLUDE_DIRS}
     ${GRPCPP_INCLUDE_DIRS}
     ${PROTOBUF_INCLUDE_DIRS}
-    /usr/local/mysql-connector-cpp/include/jdbc
+    /usr/local/mysql-connector-cpp/include
 )
 
 target_link_libraries(GateServer PRIVATE
