@@ -1,7 +1,8 @@
-ï»¿// ChatServer.cpp : æ­¤æ–‡ä»¶åŒ…å« "main" å‡½æ•°ã€‚ç¨‹åºæ‰§è¡Œå°†åœ¨æ­¤å¤„å¼€å§‹å¹¶ç»“æŸã€‚
+// ChatServer.cpp : ´ËÎÄ¼ş°üº¬ "main" º¯Êı¡£³ÌĞòÖ´ĞĞ½«ÔÚ´Ë´¦¿ªÊ¼²¢½áÊø¡£
 //
 
 #include "LogicSystem.h"
+#include <condition_variable>
 #include <csignal>
 #include <thread>
 #include <mutex>
@@ -23,7 +24,7 @@ int main()
 	auto server_name = cfg["SelfServer"]["Name"];
 	try {
 		auto pool = AsioIOServicePool::GetInstance();
-		//å°†ç™»å½•æ•°è®¾ç½®ä¸º0
+		//½«µÇÂ¼ÊıÉèÖÃÎª0
 		RedisMgr::GetInstance()->HSet(LOGIN_COUNT, server_name, "0");
 		Defer derfer ([server_name]() {
 				RedisMgr::GetInstance()->HDel(LOGIN_COUNT, server_name);
@@ -32,25 +33,25 @@ int main()
 
 		boost::asio::io_context  io_context;
 		auto port_str = cfg["SelfServer"]["Port"];
-		//åˆ›å»ºCserveræ™ºèƒ½æŒ‡é’ˆ
+		//´´½¨CserverÖÇÄÜÖ¸Õë
 		auto pointer_server = std::make_shared<CServer>(io_context, atoi(port_str.c_str()));
-		//å¯åŠ¨å®šæ—¶å™¨
+		//Æô¶¯¶¨Ê±Æ÷
 		pointer_server->StartTimer();
 
-		//å®šä¹‰ä¸€ä¸ªGrpcServer
+		//¶¨ÒåÒ»¸öGrpcServer
 
 		std::string server_address(cfg["SelfServer"]["Host"] + ":" + cfg["SelfServer"]["RPCPort"]);
 		ChatServiceImpl service;
 		grpc::ServerBuilder builder;
-		// ç›‘å¬ç«¯å£å’Œæ·»åŠ æœåŠ¡
+		// ¼àÌı¶Ë¿ÚºÍÌí¼Ó·şÎñ
 		builder.AddListeningPort(server_address, grpc::InsecureServerCredentials());
 		builder.RegisterService(&service);
 		service.RegisterServer(pointer_server);
-		// æ„å»ºå¹¶å¯åŠ¨gRPCæœåŠ¡å™¨
+		// ¹¹½¨²¢Æô¶¯gRPC·şÎñÆ÷
 		std::unique_ptr<grpc::Server> server(builder.BuildAndStart());
 		std::cout << "RPC Server listening on " << server_address << std::endl;
 
-		//å•ç‹¬å¯åŠ¨ä¸€ä¸ªçº¿ç¨‹å¤„ç†grpcæœåŠ¡
+		//µ¥¶ÀÆô¶¯Ò»¸öÏß³Ì´¦Àígrpc·şÎñ
 		std::thread  grpc_server_thread([&server]() {
 				server->Wait();
 			});
@@ -64,7 +65,7 @@ int main()
 			});
 		
 	
-		//å°†Cserveræ³¨å†Œç»™é€»è¾‘ç±»æ–¹ä¾¿ä»¥åæ¸…é™¤è¿æ¥
+		//½«Cserver×¢²á¸øÂß¼­Àà·½±ãÒÔºóÇå³ıÁ¬½Ó
 		LogicSystem::GetInstance()->SetServer(pointer_server);
 		io_context.run();
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "const.h"
+#include <condition_variable>
 #include <thread>
 #include <chrono>
 #include "hiredis.h"

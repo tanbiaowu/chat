@@ -1,4 +1,5 @@
 #include "FileWorker.h"
+#include <mutex>
 #include "CSession.h"
 #include <json/json.h>
 #include <json/value.h>

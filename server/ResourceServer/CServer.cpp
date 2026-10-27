@@ -1,4 +1,5 @@
 #include "CServer.h"
+#include <mutex>
 #include <iostream>
 #include "AsioIOServicePool.h"
 #include "UserMgr.h"

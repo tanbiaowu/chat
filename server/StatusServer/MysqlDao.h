@@ -1,5 +1,8 @@
 #pragma once
 #include "const.h"
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <thread>
 #include <chrono>
 

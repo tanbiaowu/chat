@@ -1,5 +1,6 @@
 #pragma once
 #include "Singleton.h"
+#include <mutex>
 #include <queue>
 #include <thread>
 #include "CSession.h"

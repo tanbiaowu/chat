@@ -1,4 +1,5 @@
-﻿#include "LogicSystem.h"
+#include "LogicSystem.h"
+#include <condition_variable>
 #include <csignal>
 #include <thread>
 #include <mutex>

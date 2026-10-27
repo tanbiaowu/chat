@@ -1,5 +1,7 @@
 #pragma once
 #include "const.h"
+#include <atomic>
+#include <condition_variable>
 #include <thread>
 #include <chrono>
 #include <jdbc/mysql_driver.h>
