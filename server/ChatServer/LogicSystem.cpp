@@ -816,6 +816,7 @@ void LogicSystem::GetUserThreadsHandler(std::shared_ptr<CSession> session,
 	bool load_more = false;
 	int next_last_id = 0;
 	bool res = GetUserThreads(uid, last_id, page_size, threads, load_more, next_last_id);
+	std::cout << "[LoadThreads] uid=" << uid << " res=" << res << " count=" << threads.size() << std::endl;
 	if (!res) {
 		rtvalue["error"] = ErrorCodes::UidInvalid;
 		return;
@@ -900,6 +901,7 @@ void LogicSystem::LoadChatMsg(std::shared_ptr<CSession> session,
 		return;
 	}
 
+	std::cout << "[LoadMsg] thread=" << thread_id << " msgId=" << message_id << " count=" << res->messages.size() << std::endl;
 	rtvalue["last_message_id"] = res->next_cursor;
 	rtvalue["load_more"] = res->load_more;
 	for (auto& chat : res->messages) {
