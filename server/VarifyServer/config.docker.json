@@ -1,0 +1,18 @@
+{
+    "email": {
+      "user": "976119376@qq.com",
+      "pass": "bwonqxolukrpbcbd"
+    },
+
+    "mysql": {
+      "host": "mysql",
+      "port": 3306,
+      "passwd": "123456"
+    },
+
+    "redis":{
+      "host": "redis",
+      "port": 6379,
+      "passwd": "123456"
+    }
+}

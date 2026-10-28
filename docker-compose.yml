@@ -72,6 +72,15 @@ services:
     ports:
       - "50053:50053"
 
+  # ===== VarifyServer（node 验证码服务，容器化）=====
+  varifyserver:
+    build: ./server/VarifyServer
+    container_name: llfc_varifyserver
+    restart: unless-stopped
+    depends_on:
+      - mysql
+      - redis
+
   gateserver:
     build: ./server/GateServer
     container_name: llfc_gateserver
@@ -81,11 +90,9 @@ services:
       - redis
       - statusserver
       - reserver
+      - varifyserver
     ports:
       - "8080:8080"
-    # 容器内访问宿主上裸跑的 VarifyServer（node 验证码服务）
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
 
 volumes:
   llfc_mysql_data:
