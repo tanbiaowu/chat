@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include <QApplication>
 #include <QFile>
+#include <cstdio>
 #include "global.h"
 #include "tcpmgr.h"
 #include "filetcpmgr.h"
@@ -56,7 +57,7 @@ LONG WINAPI llfcCrashHandler(EXCEPTION_POINTERS* ep)
     QString dumpDir = QCoreApplication::applicationDirPath() + "/crash";
     QDir().mkpath(dumpDir);
     char path[512];
-    wsprintfA(path, "%s/llfcchat_%04d%02d%02d_%02d%02d%02d.dmp",
+    sprintf_s(path, sizeof(path), "%s/llfcchat_%04d%02d%02d_%02d%02d%02d.dmp",
               dumpDir.toLocal8Bit().constData(),
               st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     HANDLE hFile = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);

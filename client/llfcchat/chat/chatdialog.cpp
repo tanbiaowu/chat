@@ -226,6 +226,7 @@ void ChatDialog::loadChatMsg() {
 	if (_cur_load_chat == nullptr) {
 		return;
 	}
+	qDebug() << "[LoadMsgSend] cur_chat=" << (_cur_load_chat ? QString::number(_cur_load_chat->GetThreadId()) : QString("NULL"));
 
 	showLoadingDlg(true);
 
@@ -234,6 +235,7 @@ void ChatDialog::loadChatMsg() {
 	QJsonObject jsonObj;
 	jsonObj["thread_id"] = _cur_load_chat->GetThreadId();
 	jsonObj["message_id"] = _cur_load_chat->GetLastMsgId();
+	qDebug() << "[LoadMsgSend] thread=" << jsonObj["thread_id"].toInt() << " msg_id=" << jsonObj["message_id"].toInt();
 
 	QJsonDocument doc(jsonObj);
 	QByteArray jsonData = doc.toJson(QJsonDocument::Compact);
@@ -356,6 +358,7 @@ void ChatDialog::UpdateChatMsg(std::vector<std::shared_ptr<TextChatData> > msgda
 
 
 void ChatDialog::slot_load_chat_thread(bool load_more, int last_thread_id,
+	qDebug() << "[SlotLoadThreads] recv threads=" << chat_threads.size() << " load_more=" << load_more;
 	std::vector<std::shared_ptr<ChatThreadInfo>> chat_threads)
 {
 	for (auto& cti : chat_threads) {
@@ -450,6 +453,7 @@ void ChatDialog::slot_load_chat_msg(int thread_id, int msg_id, bool load_more,
 		QJsonObject jsonObj;
 		jsonObj["thread_id"] = _cur_load_chat->GetThreadId();
 		jsonObj["message_id"] = _cur_load_chat->GetLastMsgId();
+	qDebug() << "[LoadMsgSend] thread=" << jsonObj["thread_id"].toInt() << " msg_id=" << jsonObj["message_id"].toInt();
 
 		QJsonDocument doc(jsonObj);
 		QByteArray jsonData = doc.toJson(QJsonDocument::Compact);
@@ -476,6 +480,7 @@ void ChatDialog::slot_load_chat_msg(int thread_id, int msg_id, bool load_more,
 	QJsonObject jsonObj;
 	jsonObj["thread_id"] = _cur_load_chat->GetThreadId();
 	jsonObj["message_id"] = _cur_load_chat->GetLastMsgId();
+	qDebug() << "[LoadMsgSend] thread=" << jsonObj["thread_id"].toInt() << " msg_id=" << jsonObj["message_id"].toInt();
 
 	QJsonDocument doc(jsonObj);
 	QByteArray jsonData = doc.toJson(QJsonDocument::Compact);
