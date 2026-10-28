@@ -1,0 +1,12 @@
+# 构建产物除可执行文件外全部排除
+build/CMakeFiles
+build/CMakeCache.txt
+build/cmake_install.cmake
+build/Makefile
+build/*.o
+build/*.a
+build/*.so
+build/generated
+build/logs
+*.log
+config.ini

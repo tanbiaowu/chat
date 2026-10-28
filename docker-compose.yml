@@ -1,4 +1,4 @@
-﻿services:
+services:
   mysql:
     image: mysql:8.0
     container_name: llfc_mysql
@@ -24,6 +24,68 @@
     command: redis-server --requirepass "123456" --appendonly yes
     volumes:
       - llfc_redis_data:/data
+
+  # ===== llfcchat 5 个 C++ 服务 =====
+  statusserver:
+    build: ./server/StatusServer
+    container_name: llfc_statusserver
+    restart: unless-stopped
+    depends_on:
+      - mysql
+      - redis
+    ports:
+      - "50052:50052"
+
+  chatserver1:
+    build: ./server/ChatServer
+    container_name: llfc_chatserver1
+    restart: unless-stopped
+    depends_on:
+      - mysql
+      - redis
+      - statusserver
+    ports:
+      - "8090:8090"
+      - "50055:50055"
+
+  chatserver2:
+    build: ./server/ChatServer2
+    container_name: llfc_chatserver2
+    restart: unless-stopped
+    depends_on:
+      - mysql
+      - redis
+      - statusserver
+    ports:
+      - "8091:8091"
+      - "50056:50056"
+
+  reserver:
+    build: ./server/ResourceServer
+    container_name: llfc_reserver
+    restart: unless-stopped
+    depends_on:
+      - mysql
+      - redis
+      - chatserver1
+      - chatserver2
+    ports:
+      - "50053:50053"
+
+  gateserver:
+    build: ./server/GateServer
+    container_name: llfc_gateserver
+    restart: unless-stopped
+    depends_on:
+      - mysql
+      - redis
+      - statusserver
+      - reserver
+    ports:
+      - "8080:8080"
+    # 容器内访问宿主上裸跑的 VarifyServer（node 验证码服务）
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
   llfc_mysql_data:
