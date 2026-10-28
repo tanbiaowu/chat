@@ -12,6 +12,7 @@
 #include "RedisMgr.h"
 #include "ChatServiceImpl.h"
 #include "const.h"
+#include "llfc_log.h"
 
 using namespace std;
 bool bstop = false;
@@ -20,6 +21,7 @@ std::mutex mutex_quit;
 
 int main()
 {
+	llfc_log::Init("ChatServer2");
 	auto& cfg = ConfigMgr::Inst();
 	auto server_name = cfg["SelfServer"]["Name"];
 	try {
@@ -49,7 +51,7 @@ int main()
 		service.RegisterServer(pointer_server);
 		// 构建并启动gRPC服务器
 		std::unique_ptr<grpc::Server> server(builder.BuildAndStart());
-		std::cout << "RPC Server listening on " << server_address << std::endl;
+		LOG_INFO("RPC Server listening on {}", server_address);
 
 		//单独启动一个线程处理grpc服务
 		std::thread  grpc_server_thread([&server]() {
@@ -74,7 +76,7 @@ int main()
 		return 0;
 	}
 	catch (std::exception& e) {
-		std::cerr << "Exception: " << e.what() << endl;
+		LOG_ERROR("Exception: {}", e.what());
 	}
 
 }

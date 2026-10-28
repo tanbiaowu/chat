@@ -1,4 +1,4 @@
-ï»¿// StatusServer.cpp : æ­¤æ–‡ä»¶åŒ…å« "main" å‡½æ•°ã€‚ç¨‹åºæ‰§è¡Œå°†åœ¨æ­¤å¤„å¼€å§‹å¹¶ç»“æŸã€‚
+// StatusServer.cpp : ´ËÎÄ¼ş°üº¬ "main" º¯Êı¡£³ÌĞòÖ´ĞĞ½«ÔÚ´Ë´¦¿ªÊ¼²¢½áÊø¡£
 //
 
 #include <iostream>
@@ -9,6 +9,7 @@
 #include "ConfigMgr.h"
 #include "hiredis.h"
 #include "RedisMgr.h"
+#include "llfc_log.h"
 #include "MysqlMgr.h"
 #include "AsioIOServicePool.h"
 #include <iostream>
@@ -24,32 +25,32 @@ void RunServer() {
 	StatusServiceImpl service;
 
 	grpc::ServerBuilder builder;
-	// ç›‘å¬ç«¯å£å’Œæ·»åŠ æœåŠ¡
+	// ¼àÌı¶Ë¿ÚºÍÌí¼Ó·şÎñ
 	builder.AddListeningPort(server_address, grpc::InsecureServerCredentials());
 	builder.RegisterService(&service);
 
-	// æ„å»ºå¹¶å¯åŠ¨gRPCæœåŠ¡å™¨
+	// ¹¹½¨²¢Æô¶¯gRPC·şÎñÆ÷
 	std::unique_ptr<grpc::Server> server(builder.BuildAndStart());
 	std::cout << "Server listening on " << server_address << std::endl;
 
-	// åˆ›å»ºBoost.Asioçš„io_context
+	// ´´½¨Boost.AsioµÄio_context
 	boost::asio::io_context io_context;
-	// åˆ›å»ºsignal_setç”¨äºæ•è·SIGINT
+	// ´´½¨signal_setÓÃÓÚ²¶»ñSIGINT
 	boost::asio::signal_set signals(io_context, SIGINT, SIGTERM);
 
-	// è®¾ç½®å¼‚æ­¥ç­‰å¾…SIGINTä¿¡å·
+	// ÉèÖÃÒì²½µÈ´ıSIGINTĞÅºÅ
 	signals.async_wait([&server, &io_context](const boost::system::error_code& error, int signal_number) {
 		if (!error) {
 			std::cout << "Shutting down server..." << std::endl;
-			server->Shutdown(); // ä¼˜é›…åœ°å…³é—­æœåŠ¡å™¨
-			io_context.stop(); // åœæ­¢io_context
+			server->Shutdown(); // ÓÅÑÅµØ¹Ø±Õ·şÎñÆ÷
+			io_context.stop(); // Í£Ö¹io_context
 		}
 		});
 
-	// åœ¨å•ç‹¬çš„çº¿ç¨‹ä¸­è¿è¡Œio_context
+	// ÔÚµ¥¶ÀµÄÏß³ÌÖĞÔËĞĞio_context
 	std::thread([&io_context]() { io_context.run(); }).detach();
 
-	// ç­‰å¾…æœåŠ¡å™¨å…³é—­
+	// µÈ´ı·şÎñÆ÷¹Ø±Õ
 	server->Wait();
 
 }
@@ -60,7 +61,7 @@ int main(int argc, char** argv) {
 		RedisMgr::GetInstance()->Close();
 	}
 	catch (std::exception const& e) {
-		std::cerr << "Error: " << e.what() << std::endl;
+		LOG_ERROR("Error: {}", e.what());
 		RedisMgr::GetInstance()->Close();
 		return EXIT_FAILURE;
 	}

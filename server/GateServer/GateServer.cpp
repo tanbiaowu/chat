@@ -1,4 +1,4 @@
-ï»¿// GateServer.cpp : æ­¤æ–‡ä»¶åŒ…å« "main" å‡½æ•°ã€‚ç¨‹åºæ‰§è¡Œå°†åœ¨æ­¤å¤„å¼€å§‹å¹¶ç»“æŸã€‚
+// GateServer.cpp : ´ËÎÄ¼ş°üº¬ "main" º¯Êı¡£³ÌĞòÖ´ĞĞ½«ÔÚ´Ë´¦¿ªÊ¼²¢½áÊø¡£
 //
 
 #include <iostream>
@@ -12,10 +12,11 @@
 #include "RedisMgr.h"
 #include "MysqlMgr.h"
 #include "AsioIOServicePool.h"
+#include "llfc_log.h"
 
 void TestRedis() {
-	//è¿æ¥redis éœ€è¦å¯åŠ¨æ‰å¯ä»¥è¿›è¡Œè¿æ¥
-//redisé»˜è®¤ç›‘å¬ç«¯å£ä¸º6387 å¯ä»¥å†é…ç½®æ–‡ä»¶ä¸­ä¿®æ”¹
+	//Á¬½Óredis ĞèÒªÆô¶¯²Å¿ÉÒÔ½øĞĞÁ¬½Ó
+//redisÄ¬ÈÏ¼àÌı¶Ë¿ÚÎª6387 ¿ÉÒÔÔÙÅäÖÃÎÄ¼şÖĞĞŞ¸Ä
 	redisContext* c = redisConnect("127.0.0.1", 6380);
 	if (c->err)
 	{
@@ -27,25 +28,25 @@ void TestRedis() {
 	std::string redis_password = "123456";
 	redisReply* r = (redisReply*)redisCommand(c, "AUTH %s", redis_password.c_str());
 	 if (r->type == REDIS_REPLY_ERROR) {
-		 printf("Redisè®¤è¯å¤±è´¥ï¼\n");
+		 printf("RedisÈÏÖ¤Ê§°Ü£¡\n");
 	}else {
-		printf("Redisè®¤è¯æˆåŠŸï¼\n");
+		printf("RedisÈÏÖ¤³É¹¦£¡\n");
 		 }
 
-	//ä¸ºredisè®¾ç½®key
+	//ÎªredisÉèÖÃkey
 	const char* command1 = "set stest1 value1";
 
-	//æ‰§è¡Œrediså‘½ä»¤è¡Œ
+	//Ö´ĞĞredisÃüÁîĞĞ
     r = (redisReply*)redisCommand(c, command1);
 
-	//å¦‚æœè¿”å›NULLåˆ™è¯´æ˜æ‰§è¡Œå¤±è´¥
+	//Èç¹û·µ»ØNULLÔòËµÃ÷Ö´ĞĞÊ§°Ü
 	if (NULL == r)
 	{
 		printf("Execut command1 failure\n");
 		redisFree(c);        return;
 	}
 
-	//å¦‚æœæ‰§è¡Œå¤±è´¥åˆ™é‡Šæ”¾è¿æ¥
+	//Èç¹ûÖ´ĞĞÊ§°ÜÔòÊÍ·ÅÁ¬½Ó
 	if (!(r->type == REDIS_REPLY_STATUS && (strcmp(r->str, "OK") == 0 || strcmp(r->str, "ok") == 0)))
 	{
 		printf("Failed to execute command[%s]\n", command1);
@@ -53,14 +54,14 @@ void TestRedis() {
 		redisFree(c);        return;
 	}
 
-	//æ‰§è¡ŒæˆåŠŸ é‡Šæ”¾redisCommandæ‰§è¡Œåè¿”å›çš„redisReplyæ‰€å ç”¨çš„å†…å­˜
+	//Ö´ĞĞ³É¹¦ ÊÍ·ÅredisCommandÖ´ĞĞºó·µ»ØµÄredisReplyËùÕ¼ÓÃµÄÄÚ´æ
 	freeReplyObject(r);
 	printf("Succeed to execute command[%s]\n", command1);
 
 	const char* command2 = "strlen stest1";
 	r = (redisReply*)redisCommand(c, command2);
 
-	//å¦‚æœè¿”å›ç±»å‹ä¸æ˜¯æ•´å½¢ åˆ™é‡Šæ”¾è¿æ¥
+	//Èç¹û·µ»ØÀàĞÍ²»ÊÇÕûĞÎ ÔòÊÍ·ÅÁ¬½Ó
 	if (r->type != REDIS_REPLY_INTEGER)
 	{
 		printf("Failed to execute command[%s]\n", command2);
@@ -68,13 +69,13 @@ void TestRedis() {
 		redisFree(c);        return;
 	}
 
-	//è·å–å­—ç¬¦ä¸²é•¿åº¦
+	//»ñÈ¡×Ö·û´®³¤¶È
 	int length = r->integer;
 	freeReplyObject(r);
 	printf("The length of 'stest1' is %d.\n", length);
 	printf("Succeed to execute command[%s]\n", command2);
 
-	//è·å–redisé”®å€¼å¯¹ä¿¡æ¯
+	//»ñÈ¡redis¼üÖµ¶ÔĞÅÏ¢
 	const char* command3 = "get stest1";
 	r = (redisReply*)redisCommand(c, command3);
 	if (r->type != REDIS_REPLY_STRING)
@@ -98,7 +99,7 @@ void TestRedis() {
 	freeReplyObject(r);
 	printf("Succeed to execute command[%s]\n", command4);
 
-	//é‡Šæ”¾è¿æ¥èµ„æº
+	//ÊÍ·ÅÁ¬½Ó×ÊÔ´
 	redisFree(c);
 
 }
@@ -130,6 +131,7 @@ void TestMysqlMgr() {
 
 int main()
 {
+	llfc_log::Init("GateServer");
 	try
 	{
 		MysqlMgr::GetInstance();
@@ -147,13 +149,13 @@ int main()
 			ioc.stop();
 			});
 		std::make_shared<CServer>(ioc, gate_port)->Start();
-		std::cout << "Gate Server listen on port: " << gate_port << std::endl;
+		LOG_INFO("Gate Server listen on port: {}", gate_port);
 		ioc.run();
 		RedisMgr::GetInstance()->Close();
 	}
 	catch (std::exception const& e)
 	{
-		std::cerr << "Error: " << e.what() << std::endl;
+		LOG_ERROR("Error: {}", e.what());
 		RedisMgr::GetInstance()->Close();
 		return EXIT_FAILURE;
 	}

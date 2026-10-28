@@ -3,6 +3,7 @@
 #include "StatusGrpcClient.h"
 #include "MysqlMgr.h"
 #include "const.h"
+#include "llfc_log.h"
 #include "RedisMgr.h"
 #include "UserMgr.h"
 #include "ChatGrpcClient.h"

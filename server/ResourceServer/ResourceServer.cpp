@@ -6,6 +6,7 @@
 #include "AsioIOServicePool.h"
 #include "CServer.h"
 #include "ConfigMgr.h"
+#include "llfc_log.h"
 #include <boost/filesystem.hpp>
 
 using namespace std;
@@ -15,6 +16,7 @@ std::mutex mutex_quit;
 
 int main()
 {
+	llfc_log::Init("ResourceServer");
 	auto& cfg = ConfigMgr::Inst();
 	auto server_name = cfg["SelfServer"]["Name"];
 
@@ -36,7 +38,7 @@ int main()
 		if (pool) {
 			pool->Stop();
 		}
-		std::cerr << "Exception: " << e.what() << endl;
+		LOG_ERROR("Exception: {}", e.what());
 	}
 
 }

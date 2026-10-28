@@ -11,6 +11,7 @@ endif()
 
 # 依赖通过 pkg-config 定位（Ubuntu apt 安装的库都带 .pc 文件）
 find_package(PkgConfig REQUIRED)
+find_package(spdlog REQUIRED)
 pkg_check_modules(GRPCPP REQUIRED grpc++)
 pkg_check_modules(PROTOBUF REQUIRED protobuf)
 pkg_check_modules(JSONCPP REQUIRED jsoncpp)
@@ -62,6 +63,7 @@ add_executable(ResourceServer ${SERVER_SOURCES} ${PROTO_SOURCES})
 
 target_include_directories(ResourceServer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common
     ${PROTO_GEN_DIR}
     ${JSONCPP_INCLUDE_DIRS}
     ${HIREDIS_INCLUDE_DIRS}
@@ -77,6 +79,7 @@ target_link_libraries(ResourceServer PRIVATE
     ${HIREDIS_LIBRARIES}
     /usr/local/mysql-connector-cpp/lib64/libmysqlcppconn8.so
     /usr/local/mysql-connector-cpp/lib64/libmysqlcppconn.so.9
+    spdlog::spdlog
     boost_filesystem
     boost_system
     pthread
