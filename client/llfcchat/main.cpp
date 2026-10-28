@@ -4,10 +4,82 @@
 #include "global.h"
 #include "tcpmgr.h"
 #include "filetcpmgr.h"
+
+// ================= 客户端日志系统（落盘 + 崩溃 dump） =================
+#include <QMutex>
+#include <QDateTime>
+#include <QDir>
+#include <QTextStream>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <dbghelp.h>
+#pragma comment(lib, "dbghelp.lib")
+#endif
+
+QMutex g_log_mutex;
+
+void llfcLogMessageHandler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
+{
+    QMutexLocker locker(&g_log_mutex);
+    QString level;
+    switch (type) {
+    case QtDebugMsg:    level = "DEBUG"; break;
+    case QtInfoMsg:     level = "INFO";  break;
+    case QtWarningMsg:  level = "WARN";  break;
+    case QtCriticalMsg: level = "CRIT";  break;
+    case QtFatalMsg:    level = "FATAL"; break;
+    }
+    QString time = QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss.zzz");
+    QString line = QString("[%1][%2] %3").arg(time).arg(level).arg(msg);
+
+    // 落盘 logs/client.log（追加）
+    QString logDir = QCoreApplication::applicationDirPath() + "/logs";
+    QDir().mkpath(logDir);
+    QFile f(logDir + "/client.log");
+    if (f.open(QIODevice::Append | QIODevice::Text)) {
+        QTextStream ts(&f);
+        ts << line << "\n";
+        f.close();
+    }
+
+    // 保留控制台/调试器输出
+    fprintf(stderr, "%s\n", line.toUtf8().constData());
+    fflush(stderr);
+}
+
+#ifdef _WIN32
+LONG WINAPI llfcCrashHandler(EXCEPTION_POINTERS* ep)
+{
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    QString dumpDir = QCoreApplication::applicationDirPath() + "/crash";
+    QDir().mkpath(dumpDir);
+    char path[512];
+    wsprintfA(path, "%s/llfcchat_%04d%02d%02d_%02d%02d%02d.dmp",
+              dumpDir.toLocal8Bit().constData(),
+              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    HANDLE hFile = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (hFile != INVALID_HANDLE_VALUE) {
+        MINIDUMP_EXCEPTION_INFORMATION mei;
+        mei.ThreadId = GetCurrentThreadId();
+        mei.ExceptionPointers = ep;
+        mei.ClientPointers = FALSE;
+        MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(),
+                          hFile, MiniDumpNormal, &mei, NULL, NULL);
+        CloseHandle(hFile);
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+#endif
 int main(int argc, char *argv[])
 {
     QApplication a(argc, argv);
 
+    qInstallMessageHandler(llfcLogMessageHandler);
+#ifdef _WIN32
+    SetUnhandledExceptionFilter(llfcCrashHandler);
+#endif
     QFile qss(":/style/stylesheet.qss");
 
     if( qss.open(QFile::ReadOnly))
