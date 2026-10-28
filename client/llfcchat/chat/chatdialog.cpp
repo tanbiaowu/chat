@@ -358,9 +358,9 @@ void ChatDialog::UpdateChatMsg(std::vector<std::shared_ptr<TextChatData> > msgda
 
 
 void ChatDialog::slot_load_chat_thread(bool load_more, int last_thread_id,
-	qDebug() << "[SlotLoadThreads] recv threads=" << chat_threads.size() << " load_more=" << load_more;
 	std::vector<std::shared_ptr<ChatThreadInfo>> chat_threads)
 {
+	qDebug() << "[SlotLoadThreads] recv threads=" << chat_threads.size() << " load_more=" << load_more;
 	for (auto& cti : chat_threads) {
 		//先处理单聊，群聊跳过，以后添加
 		if (cti->_type == "group") {

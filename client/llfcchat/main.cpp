@@ -44,9 +44,10 @@ void llfcLogMessageHandler(QtMsgType type, const QMessageLogContext& ctx, const 
         f.close();
     }
 
-    // 保留控制台/调试器输出
-    fprintf(stderr, "%s\n", line.toUtf8().constData());
-    fflush(stderr);
+    // 保留控制台/调试器输出：debug/info 走 stdout（黑），warn/critical/fatal 走 stderr（红）
+    FILE* out = (type == QtDebugMsg || type == QtInfoMsg) ? stdout : stderr;
+    fprintf(out, "%s\n", line.toUtf8().constData());
+    fflush(out);
 }
 
 #ifdef _WIN32
