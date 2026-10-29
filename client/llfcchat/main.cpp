@@ -19,7 +19,6 @@
 #endif
 
 QMutex g_log_mutex;
-
 void llfcLogMessageHandler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
 {
     QMutexLocker locker(&g_log_mutex);
@@ -76,6 +75,9 @@ LONG WINAPI llfcCrashHandler(EXCEPTION_POINTERS* ep)
 #endif
 int main(int argc, char *argv[])
 {
+    // 高 DPI 适配：按系统缩放比例自动缩放界面，避免换电脑/高分屏比例错乱
+    QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+    QApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
     QApplication a(argc, argv);
 
     qInstallMessageHandler(llfcLogMessageHandler);

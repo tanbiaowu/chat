@@ -1,4 +1,4 @@
-﻿#include "mainwindow.h"
+#include "mainwindow.h"
 #include "ui_mainwindow.h"
 #include "resetdialog.h"
 #include "tcpmgr.h"
@@ -115,6 +115,10 @@ void MainWindow::SlotSwitchChat()
     QRect screenRect = desktop->availableGeometry();
     this->setMinimumSize(screenRect.width() * 0.8, screenRect.height() * 0.8);
     this->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    // 初始尺寸取屏幕80%，并居中显示
+    this->resize(screenRect.width() * 0.8, screenRect.height() * 0.8);
+    this->move(screenRect.center().x() - this->width() / 2,
+               screenRect.center().y() - this->height() / 2);
     _ui_status = CHAT_UI;
     _chat_dlg->loadChatList();
 }

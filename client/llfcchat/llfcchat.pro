@@ -172,10 +172,20 @@ CONFIG(debug, debug|release) {
     TargetConfig = $$replace(TargetConfig, /, \\)
     OutputDir =  $${OUT_PWD}/$${DESTDIR}
     OutputDir = $$replace(OutputDir, /, \\)
-    QMAKE_POST_LINK += copy /Y \"$$TargetConfig\" \"$$OutputDir\"
+    QMAKE_POST_LINK += copy /Y \"$$TargetConfig\" \"$$OutputDir\" &
     StaticDir = $${PWD}/static
     StaticDir = $$replace(StaticDir, /, \\)
-    QMAKE_POST_LINK += xcopy /Y /E /I \"$$StaticDir\" \"$$OutputDir\\static\\\"
+    QMAKE_POST_LINK += xcopy /Y /E /I \"$$StaticDir\" \"$$OutputDir\\static\\\" &
+    # 生成后事件：先用 windeployqt 部署 Qt 运行库，再复制到 NSIS 打包目录
+    Windeploy = $$[QT_INSTALL_BINS]/windeployqt.exe
+    Windeploy = $$replace(Windeploy, /, \\)
+    PackageDir = $${PWD}/../../NSIS_SetupSkin/FilesToInstall
+    PackageDir = $$replace(PackageDir, /, \\)
+    QMAKE_POST_LINK += \"$$Windeploy\" --release --no-translations --no-compiler-runtime \"$$OutputDir\\llfcchat.exe\" &
+    QMAKE_POST_LINK += xcopy /Y /E /I \"$$OutputDir\\*\" \"$$PackageDir\\\" &
+    QMAKE_POST_LINK += del /Q \"$$PackageDir\\*.ilk\" \"$$PackageDir\\*.pdb\" &
+    QMAKE_POST_LINK += if exist \"$$PackageDir\\logs\" rmdir /S /Q \"$$PackageDir\\logs\" &
+    QMAKE_POST_LINK += if exist \"$$PackageDir\\crash\" rmdir /S /Q \"$$PackageDir\\crash\"
 }
 
 win32-msvc*:QMAKE_CXXFLAGS += /wd"4819" /utf-8
