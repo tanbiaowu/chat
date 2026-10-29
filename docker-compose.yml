@@ -130,7 +130,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/50051 && echo ok'"]
+      test: ["CMD", "node", "-e", "var s=require('net').connect(50051,'127.0.0.1');s.on('connect',function(){process.exit(0)});s.on('error',function(){process.exit(1)})"]
       interval: 5s
       timeout: 3s
       retries: 20
