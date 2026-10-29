@@ -14,6 +14,12 @@ services:
       - ./docker/mysql/data:/var/lib/mysql
       - ./docker/mysql/init:/docker-entrypoint-initdb.d
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p123456 --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
 
   redis:
     image: redis:7
@@ -24,6 +30,11 @@ services:
     command: redis-server --requirepass "123456" --appendonly yes
     volumes:
       - llfc_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a 123456 ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   # ===== llfcchat 5 个 C++ 服务 =====
   statusserver:
@@ -31,8 +42,16 @@ services:
     container_name: llfc_statusserver
     restart: unless-stopped
     depends_on:
-      - mysql
-      - redis
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/50052 && echo ok'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
     ports:
       - "50052:50052"
 
@@ -41,9 +60,18 @@ services:
     container_name: llfc_chatserver1
     restart: unless-stopped
     depends_on:
-      - mysql
-      - redis
-      - statusserver
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      statusserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8090 && echo ok'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
     ports:
       - "8090:8090"
       - "50055:50055"
@@ -53,9 +81,18 @@ services:
     container_name: llfc_chatserver2
     restart: unless-stopped
     depends_on:
-      - mysql
-      - redis
-      - statusserver
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      statusserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8091 && echo ok'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
     ports:
       - "8091:8091"
       - "50056:50056"
@@ -65,10 +102,20 @@ services:
     container_name: llfc_reserver
     restart: unless-stopped
     depends_on:
-      - mysql
-      - redis
-      - chatserver1
-      - chatserver2
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      chatserver1:
+        condition: service_healthy
+      chatserver2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/50053 && echo ok'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
     ports:
       - "50053:50053"
 
@@ -78,19 +125,32 @@ services:
     container_name: llfc_varifyserver
     restart: unless-stopped
     depends_on:
-      - mysql
-      - redis
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/50051 && echo ok'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   gateserver:
     build: ./server/GateServer
     container_name: llfc_gateserver
     restart: unless-stopped
     depends_on:
-      - mysql
-      - redis
-      - statusserver
-      - reserver
-      - varifyserver
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      statusserver:
+        condition: service_healthy
+      reserver:
+        condition: service_healthy
+      varifyserver:
+        condition: service_healthy
     ports:
       - "8080:8080"
 
