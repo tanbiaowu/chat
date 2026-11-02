@@ -178,7 +178,34 @@ public:
 		return con;
 	}
 
+	// 归还连接前复位会话状态：
+	// AddFriend / AddChatMsg / CreatePrivateChat 等会把 autocommit 关掉手动开事务，
+	// 若连接带着 autocommit=0 回到池里，之后再执行普通 SELECT 会隐式开启一个事务，
+	// 而且既没有 commit 也没有 rollback；InnoDB 默认 REPEATABLE READ 的快照就此固定，
+	// 别的连接已提交的新数据（比如刚加的好友）这条连接永远读不到，只有重启进程才恢复。
+	bool resetSession(std::unique_ptr<SqlConnection>& con) {
+		try {
+			if (!con->_con->getAutoCommit()) {
+				con->_con->rollback();          // 丢弃遗留事务，顺带释放它持有的行锁
+				con->_con->setAutoCommit(true);
+			}
+			return true;
+		}
+		catch (sql::SQLException& e) {
+			std::cout << "Reset mysql session state failed: " << e.what() << std::endl;
+			return false;
+		}
+	}
+
 	void returnConnection(std::unique_ptr<SqlConnection> con) {
+		if (!con || b_stop_) {
+			return;
+		}
+		if (!resetSession(con)) {
+			// 连接状态已不可信：丢弃它，由健康检查线程按 _fail_count 重建
+			_fail_count++;
+			return;
+		}
 		std::unique_lock<std::mutex> lock(mutex_);
 		if (b_stop_) {
 			return;
