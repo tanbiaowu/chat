@@ -1,6 +1,9 @@
-﻿#include "MessageTextEdit.h"
+#include "MessageTextEdit.h"
 #include <QDebug>
 #include <QMessageBox>
+#include <QDir>
+#include <QDateTime>
+#include <QVariant>
 #include "global.h"
 
 MessageTextEdit::MessageTextEdit(QWidget *parent)
@@ -200,6 +203,19 @@ bool MessageTextEdit::canInsertFromMimeData(const QMimeData *source) const
 
 void MessageTextEdit::insertFromMimeData(const QMimeData *source)
 {
+    // 支持剪贴板位图：截图 / 网页复制图片（剪贴板为图片数据而非文件路径）
+    if (source->hasImage()) {
+        QImage img = qvariant_cast<QImage>(source->imageData());
+        if (!img.isNull()) {
+            QString tmpPath = QDir::tempPath() + "/llfcchat_paste_"
+                + QString::number(QDateTime::currentMSecsSinceEpoch()) + ".png";
+            if (img.save(tmpPath, "PNG")) {
+                insertImages(tmpPath);
+                return;
+            }
+        }
+    }
+
     QStringList urls = getUrl(source->text());
 
     if(urls.isEmpty())

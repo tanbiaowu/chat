@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>LoginDialog</class>
  <widget class="QDialog" name="LoginDialog">
@@ -128,7 +128,7 @@
         </widget>
        </item>
        <item>
-        <widget class="QLineEdit" name="email_edit">
+        <widget class="QComboBox" name="email_edit">
          <property name="minimumSize">
           <size>
            <width>0</width>
@@ -140,6 +140,9 @@
            <width>16777215</width>
            <height>30</height>
           </size>
+         </property>
+         <property name="editable">
+          <bool>true</bool>
          </property>
         </widget>
        </item>

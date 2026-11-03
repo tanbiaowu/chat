@@ -3,6 +3,7 @@
 
 #include <QDialog>
 #include "global.h"
+#include "loginhistory.h"
 
 namespace Ui {
 class LoginDialog;
@@ -28,6 +29,13 @@ private:
     void AddTipErr(TipErr te,QString tips);
     void DelTipErr(TipErr te);
     std::shared_ptr<ServerInfo> _si;
+    // 登录账号历史记录（SQLite 小型数据库）
+    LoginHistory _login_history;
+    // 最近一次登录尝试的账号/密码（登录成功回包里用于记录历史）
+    QString _last_email;
+    QString _last_pwd;
+    // 根据数据库刷新账号下拉框
+    void reloadAccountCombo();
 private slots:
     void slot_forget_pwd();
     void on_login_btn_clicked();

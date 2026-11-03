@@ -4,7 +4,7 @@
 #
 #-------------------------------------------------
 
-QT       += core gui network
+QT       += core gui network sql
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
@@ -23,6 +23,7 @@ CONFIG += c++11
 SOURCES += \
     main.cpp \
     core/global.cpp \
+    core/loginhistory.cpp \
     core/userdata.cpp \
     core/usermgr.cpp \
     network/tcpmgr.cpp \
@@ -74,6 +75,7 @@ SOURCES += \
 
 HEADERS += \
     core/global.h \
+    core/loginhistory.h \
     core/singleton.h \
     core/userdata.h \
     core/usermgr.h \

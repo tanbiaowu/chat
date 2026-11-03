@@ -1,4 +1,4 @@
-﻿#include "logindialog.h"
+#include "logindialog.h"
 #include "ui_logindialog.h"
 #include <QDebug>
 #include "httpmgr.h"
@@ -7,6 +7,8 @@
 #include <QRegularExpression>
 #include <QPainter>
 #include <QPainterPath>
+#include <QComboBox>
+#include <QAbstractItemView>
 #include "filetcpmgr.h"
 
 LoginDialog::LoginDialog(QWidget *parent) :
@@ -36,12 +38,55 @@ LoginDialog::LoginDialog(QWidget *parent) :
     //连接资源管理tcp发出的连接成功信号
     connect(FileTcpMgr::GetInstance().get(), &FileTcpMgr::sig_con_success, this, &LoginDialog::slot_res_con_finish);
     initHead();
+
+    // 账号下拉框：仅允许选中/输入，不自动把输入内容插入列表（只有登录成功的账号才会被记录）
+    ui->email_edit->setInsertPolicy(QComboBox::NoInsert);
+    ui->email_edit->setMaxVisibleItems(10);
+    // 与密码输入框保持一致的尺寸策略：水平扩展填满、垂直固定
+    ui->email_edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    ui->email_edit->setFixedHeight(30);
+    // 密码框为密码模式（显示圆点，不显示明文）
+    ui->pass_edit->setEchoMode(QLineEdit::Password);
+    // 从本地数据库加载历史账号
+    qDebug() << "[LoginDialog] constructor, loading account history";
+    reloadAccountCombo();
+
+    // 选择历史账号时自动带出密码（editable 下拉框手动输入时 index 为 -1，清空密码框）
+    connect(ui->email_edit, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+        if (index >= 0) {
+            QVariant data = ui->email_edit->itemData(index);
+            if (data.isValid()) {
+                ui->pass_edit->setText(data.toString());
+            }
+        } else {
+            ui->pass_edit->clear();
+        }
+    });
 }
 
 LoginDialog::~LoginDialog()
 {
     qDebug()<<"destruct LoginDlg";
     delete ui;
+}
+
+void LoginDialog::reloadAccountCombo()
+{
+    // 从 SQLite 数据库读取历史账号并刷新下拉框，默认选中最近登录的账号
+    ui->email_edit->blockSignals(true);
+    ui->email_edit->clear();
+    QList<AccountInfo> accounts = _login_history.accounts();
+    for (const AccountInfo& acc : accounts) {
+        ui->email_edit->addItem(acc.email, acc.password);
+    }
+    if (!accounts.isEmpty()) {
+        ui->email_edit->setCurrentText(accounts.first().email);
+        ui->pass_edit->setText(accounts.first().password);
+    } else {
+        ui->pass_edit->clear();
+    }
+    ui->email_edit->blockSignals(false);
 }
 
 void LoginDialog::initHead()
@@ -85,6 +130,13 @@ void LoginDialog::initHttpHandlers()
             return;
         }
         auto email = jsonObj["email"].toString();
+
+        //登录成功，记录账号到本地SQLite数据库，并刷新下拉框
+        if (!email.isEmpty()) {
+            bool ok = _login_history.addAccount(email, _last_pwd);
+            qDebug() << "[LoginDialog] addAccount result=" << ok << " email=" << email;
+            reloadAccountCombo();
+        }
 
         //发送信号通知tcpMgr发送长链接
         _si = std::make_shared<ServerInfo>();
@@ -130,7 +182,7 @@ void LoginDialog::slot_forget_pwd()
 
 bool LoginDialog::checkUserValid(){
 
-    auto email = ui->email_edit->text();
+    auto email = ui->email_edit->currentText();
     if(email.isEmpty()){
         qDebug() << "email empty " ;
         AddTipErr(TipErr::TIP_EMAIL_ERR, tr("邮箱不能为空"));
@@ -184,8 +236,10 @@ void LoginDialog::on_login_btn_clicked()
     }
 
     enableBtn(false);
-    auto email = ui->email_edit->text();
+    auto email = ui->email_edit->currentText();
     auto pwd = ui->pass_edit->text();
+    _last_email = email;
+    _last_pwd = pwd;
     //发送http请求登录
     QJsonObject json_obj;
     json_obj["email"] = email;
@@ -274,4 +328,3 @@ void LoginDialog::DelTipErr(TipErr te){
 
     showTip(_tip_errs.first(), false);
 }
-

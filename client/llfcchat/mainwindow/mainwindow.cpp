@@ -19,6 +19,10 @@ MainWindow::MainWindow(QWidget *parent) :
     _login_dlg->setWindowFlags(Qt::CustomizeWindowHint|Qt::FramelessWindowHint);
     _login_dlg->show();
     setCentralWidget(_login_dlg);
+    // 登录页固定为设计尺寸，避免中央控件 sizeHint 变化导致窗口变形
+    this->setMinimumSize(300, 500);
+    this->setMaximumSize(300, 500);
+    this->resize(300, 500);
 
     //连接登录界面注册信号
     connect(_login_dlg, &LoginDialog::switchRegister, this, &MainWindow::SlotSwitchReg);
@@ -158,9 +162,9 @@ void MainWindow::offlineLogin(){
     setCentralWidget(_login_dlg);
 
    _chat_dlg->hide();
-   this->setMaximumSize(300,500);
-   this->setMinimumSize(300,500);
-   this->resize(300,500);
+   this->setMaximumSize(360,500);
+   this->setMinimumSize(360,500);
+   this->resize(360,500);
     _login_dlg->show();
     //连接登录界面注册信号
     connect(_login_dlg, &LoginDialog::switchRegister, this, &MainWindow::SlotSwitchReg);
