@@ -54,6 +54,9 @@ void CallMgr::AcceptCall()
     }
 
     _ring_timer.stop();
+    if (_dialog) {
+        _dialog->StopRing();   // 点接听立即停来电铃声
+    }
 
     QJsonObject obj;
     obj["action"] = QStringLiteral("accept");
