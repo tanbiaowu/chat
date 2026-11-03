@@ -1,4 +1,4 @@
-﻿#include "tcpmgr.h"
+#include "tcpmgr.h"
 #include <QAbstractSocket>
 #include "usermgr.h"
 #include <QTimer>
@@ -182,6 +182,30 @@ TcpMgr::~TcpMgr(){
 void TcpMgr::initHandlers()
 {
     //auto self = shared_from_this();
+
+    // ---- 通话信令回包 ----
+    _handlers.insert(ID_CALL_SIGNAL_RSP, [this](ReqId id, int len, QByteArray data){
+        Q_UNUSED(id);
+        Q_UNUSED(len);
+        QJsonDocument jsonDoc = QJsonDocument::fromJson(data);
+        if (jsonDoc.isNull()) {
+            qDebug() << "call rsp json parse failed";
+            return;
+        }
+        emit sig_call_signal(jsonDoc.object());
+    });
+
+    // ---- 对端通话信令通知（来电/接听/挂断/SDP/ICE）----
+    _handlers.insert(ID_NOTIFY_CALL_SIGNAL_REQ, [this](ReqId id, int len, QByteArray data){
+        Q_UNUSED(id);
+        Q_UNUSED(len);
+        QJsonDocument jsonDoc = QJsonDocument::fromJson(data);
+        if (jsonDoc.isNull()) {
+            qDebug() << "call notify json parse failed";
+            return;
+        }
+        emit sig_call_signal(jsonDoc.object());
+    });
     _handlers.insert(ID_CHAT_LOGIN_RSP, [this](ReqId id, int len, QByteArray data){
         Q_UNUSED(len);
         qDebug()<< "handle id is "<< id ;

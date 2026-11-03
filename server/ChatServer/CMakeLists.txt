@@ -55,6 +55,7 @@ set(SERVER_SOURCES
     ChatGrpcClient.cpp
     MysqlMgr.cpp
     MysqlDao.cpp
+    CallMgr.cpp
 )
 
 add_executable(ChatServer ${SERVER_SOURCES} ${PROTO_SOURCES})

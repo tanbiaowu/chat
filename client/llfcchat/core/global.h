@@ -84,7 +84,11 @@ enum ReqId{
     ID_IMG_CHAT_DOWN_INFO_SYNC_REQ  = 1045,  //获取图片下载信息同步请求
     ID_IMG_CHAT_DOWN_INFO_SYNC_RSP  = 1046,  //获取图片下载信息同步回复
     ID_IMG_CHAT_DOWN_REQ          =  1047,    //聊天图片下载请求
-    ID_IMG_CHAT_DOWN_RSP          =  1048     //聊天图片下载回复
+    ID_IMG_CHAT_DOWN_RSP          =  1048,    //聊天图片下载回复
+
+    ID_CALL_SIGNAL_REQ            =  1049,    // 通话信令请求（invite/accept/reject/cancel/hangup/sdp/ice）
+    ID_CALL_SIGNAL_RSP            =  1050,    // 通话信令回包
+    ID_NOTIFY_CALL_SIGNAL_REQ     =  1051     // 通知对端通话信令
 };
 Q_DECLARE_METATYPE(ReqId)
 

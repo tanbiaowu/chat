@@ -53,3 +53,12 @@ bin/static/*
 # 运行日志
 logs/
 /NSIS_SetupSkin
+
+# 客户端临时构建目录（本机验证编译用）
+/client/llfcchat/build_*/
+
+# 服务端 Linux 上的 cmake 构建目录
+/server/*/build/
+
+# 本地临时脚本/编译桩
+/.dsh/

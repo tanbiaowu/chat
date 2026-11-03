@@ -1,4 +1,4 @@
-﻿#ifndef TCPMGR_H
+#ifndef TCPMGR_H
 #define TCPMGR_H
 #include <QTcpSocket>
 #include "singleton.h"
@@ -80,6 +80,9 @@ signals:
     void sig_chat_msg_rsp(int thread_id, std::vector<std::shared_ptr<TextChatData>> msg_list);
     void sig_chat_img_rsp(int thread_id, std::shared_ptr<ImgChatData> msg_list);
     void sig_img_chat_msg(std::shared_ptr<ImgChatData> msg_list);
+
+    // 通话信令：回包与对端通知都走这个信号，由 CallMgr 区分
+    void sig_call_signal(QJsonObject msg);
 };
 
 #endif // TCPMGR_H

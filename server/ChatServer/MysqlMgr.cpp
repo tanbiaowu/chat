@@ -92,3 +92,18 @@ std::shared_ptr<ChatMessage> MysqlMgr::GetChatMsg(int message_id)
 	return _dao.GetChatMsg(message_id);
 }
 
+bool MysqlMgr::CreateCallRecord(const std::string& call_id, int from_uid, int to_uid,
+	int mode, int64_t thread_id)
+{
+	return _dao.CreateCallRecord(call_id, from_uid, to_uid, mode, thread_id);
+}
+
+bool MysqlMgr::SetCallAnswered(const std::string& call_id)
+{
+	return _dao.SetCallAnswered(call_id);
+}
+
+bool MysqlMgr::CloseCallRecord(const std::string& call_id, int end_reason, int duration)
+{
+	return _dao.CloseCallRecord(call_id, end_reason, duration);
+}

@@ -5,6 +5,7 @@
 #include "global.h"
 #include "tcpmgr.h"
 #include "filetcpmgr.h"
+#include "callmgr.h"
 
 // ================= 客户端日志系统（落盘 + 崩溃 dump） =================
 #include <QMutex>
@@ -113,6 +114,8 @@ int main(int argc, char *argv[])
     TcpThread tcpthread;
     //启动资源网络线程
     FileTcpThread file_tcp_thread;
+    // 提前创建通话管理器，保证未发起呼叫时也能收到来电
+    CallMgr::GetInstance();
     MainWindow w;
     w.show();
     return a.exec();

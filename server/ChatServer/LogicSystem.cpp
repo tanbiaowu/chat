@@ -8,6 +8,7 @@
 #include "UserMgr.h"
 #include "ChatGrpcClient.h"
 #include "DistLock.h"
+#include "CallMgr.h"
 #include <string>
 #include "CServer.h"
 #include "utils.h"
@@ -111,6 +112,9 @@ void LogicSystem::RegisterCallBacks() {
 		placeholders::_1, placeholders::_2, placeholders::_3);
 
 	_fun_callbacks[ID_IMG_CHAT_MSG_REQ] = std::bind(&LogicSystem::DealChatImgMsg, this,
+		placeholders::_1, placeholders::_2, placeholders::_3);
+
+	_fun_callbacks[ID_CALL_SIGNAL_REQ] = std::bind(&LogicSystem::CallSignalHandler, this,
 		placeholders::_1, placeholders::_2, placeholders::_3);
 
 }
@@ -972,3 +976,28 @@ void LogicSystem::DealChatImgMsg(std::shared_ptr<CSession> session,
 
 }
 
+void LogicSystem::CallSignalHandler(std::shared_ptr<CSession> session, const short& msg_id, const string& msg_data) {
+	Json::Reader reader;
+	Json::Value root;
+	Json::Value rtvalue;
+
+	if (!reader.parse(msg_data, root)) {
+		rtvalue["error"] = CallErrorCode::CALL_ERR_INTERNAL;
+		session->Send(rtvalue.toStyledString(), ID_CALL_SIGNAL_RSP);
+		return;
+	}
+
+	// uid 以服务端会话为准，不信任客户端上报的 from_uid
+	int uid = session->GetUserId();
+	if (uid <= 0) {
+		rtvalue["error"] = CallErrorCode::CALL_ERR_ILLEGAL_STATE;
+		session->Send(rtvalue.toStyledString(), ID_CALL_SIGNAL_RSP);
+		return;
+	}
+
+	std::cout << "call signal, uid:" << uid
+		<< " action:" << root["action"].asString() << std::endl;
+
+	rtvalue = CallMgr::GetInstance()->HandleSignal(uid, root);
+	session->Send(rtvalue.toStyledString(), ID_CALL_SIGNAL_RSP);
+}

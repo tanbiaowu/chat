@@ -14,7 +14,7 @@ RC_ICONS = icon.ico
 DESTDIR = ./bin
 
 # 头文件搜索路径
-INCLUDEPATH += core network login mainwindow chat bubbles contacts widgets
+INCLUDEPATH += core network login mainwindow chat bubbles contacts widgets call
 
 DEFINES += QT_DEPRECATED_WARNINGS
 
@@ -29,6 +29,8 @@ SOURCES += \
     network/tcpmgr.cpp \
     network/httpmgr.cpp \
     network/filetcpmgr.cpp \
+    call/callmgr.cpp \
+    call/calldialog.cpp \
     login/logindialog.cpp \
     login/registerdialog.cpp \
     login/resetdialog.cpp \
@@ -82,6 +84,8 @@ HEADERS += \
     network/tcpmgr.h \
     network/httpmgr.h \
     network/filetcpmgr.h \
+    call/callmgr.h \
+    call/calldialog.h \
     login/logindialog.h \
     login/registerdialog.h \
     login/resetdialog.h \

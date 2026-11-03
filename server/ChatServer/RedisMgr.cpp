@@ -459,3 +459,29 @@ void RedisMgr::DelCount(std::string server_name) {
 
 	RedisMgr::GetInstance()->HDel(LOGIN_COUNT, server_name);
 }
+
+bool RedisMgr::SetNxWithTtl(const std::string &key, const std::string &value, int ttl_seconds) {
+	auto connect = _con_pool->getConnection();
+	if (connect == nullptr) {
+		return false;
+	}
+
+	auto reply = (redisReply*)redisCommand(connect, "SET %s %s NX EX %d",
+		key.c_str(), value.c_str(), ttl_seconds);
+	if (NULL == reply) {
+		std::cout << "Execut command [ SET NX EX " << key << " ] failure ! " << std::endl;
+		_con_pool->returnConnection(connect);
+		return false;
+	}
+
+	// 返回状态 OK 说明抢到；键已存在时 Redis 返回 nil，判为失败
+	if (reply->type != REDIS_REPLY_STATUS) {
+		freeReplyObject(reply);
+		_con_pool->returnConnection(connect);
+		return false;
+	}
+
+	freeReplyObject(reply);
+	_con_pool->returnConnection(connect);
+	return true;
+}

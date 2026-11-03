@@ -18,6 +18,8 @@ public:
     void SetInfo(std::shared_ptr<UserInfo> ui);
 private slots:
     void on_msg_chat_clicked();
+    void on_voice_chat_clicked();
+    void on_video_chat_clicked();
 
 private:
     Ui::FriendInfoPage *ui;

@@ -1,5 +1,6 @@
 #include "friendinfopage.h"
 #include "ui_friendinfopage.h"
+#include "callmgr.h"
 #include <QDebug>
 
 FriendInfoPage::FriendInfoPage(QWidget *parent) :
@@ -36,4 +37,22 @@ void FriendInfoPage::on_msg_chat_clicked()
 {
     qDebug() << "msg chat btn clicked";
     emit sig_jump_chat_item(_user_info);
+}
+
+void FriendInfoPage::on_voice_chat_clicked()
+{
+    if (!_user_info) {
+        return;
+    }
+    qDebug() << "voice chat btn clicked, uid:" << _user_info->_uid;
+    CallMgr::GetInstance()->StartCall(_user_info->_uid, 1);
+}
+
+void FriendInfoPage::on_video_chat_clicked()
+{
+    if (!_user_info) {
+        return;
+    }
+    qDebug() << "video chat btn clicked, uid:" << _user_info->_uid;
+    CallMgr::GetInstance()->StartCall(_user_info->_uid, 2);
 }

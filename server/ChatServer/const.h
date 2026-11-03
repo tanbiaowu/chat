@@ -35,7 +35,7 @@ private:
 	std::function<void()> func_;
 };
 
-#define MAX_LENGTH  1024*2
+#define MAX_LENGTH  1024*8   // 单帧上限：视频 SDP 可达 4KB，2KB 装不下
 //头部总长度
 #define HEAD_TOTAL_LEN 4
 //头部id长度
@@ -75,7 +75,11 @@ enum MSG_IDS {
 	ID_IMG_CHAT_MSG_RSP = 1036,       //图片聊天信息回复
 	ID_NOTIFY_IMG_CHAT_MSG_REQ = 1039, //通知用户图片聊天信息
 	ID_FILE_INFO_SYNC_REQ = 1041,      //文件信息同步请求
-	ID_FILE_INFO_SYNC_RSP = 1042       //文件信息同步回复
+	ID_FILE_INFO_SYNC_RSP = 1042,      // 文件信息同步回复
+
+	ID_CALL_SIGNAL_REQ = 1049,          // 通话信令请求（invite/accept/reject/hangup/sdp/ice）
+	ID_CALL_SIGNAL_RSP = 1050,          // 通话信令回复
+	ID_NOTIFY_CALL_SIGNAL_REQ = 1051,   // 通知对端通话信令
 };
 
 #define USERIPPREFIX  "uip_"
@@ -100,4 +104,40 @@ enum MsgStatus {
 	UN_UPLOAD = 3 //未上传完成
 };
 
+// ================= 通话相关 =================
+// 通话用户占位键：一个用户同时只允许一通电话
+#define CALL_USER_PREFIX "call:user_"
 
+// 通话状态
+enum CallState {
+	CALL_RINGING = 0,
+	CALL_CONNECTED = 1,
+	CALL_ENDED = 2,
+};
+
+// 通话结束原因（与客户端约定）
+enum CallEndReason {
+	CALL_END_NONE = 0,
+	CALL_END_HANGUP_CALLER = 1,
+	CALL_END_HANGUP_CALLEE = 2,
+	CALL_END_REJECT = 3,
+	CALL_END_TIMEOUT = 4,
+	CALL_END_BUSY = 5,
+	CALL_END_CANCEL = 6,
+	CALL_END_DISCONNECT = 7,
+	CALL_END_INTERNAL = 8,
+};
+
+// 通话错误码（与客户端约定）
+enum CallErrorCode {
+	CALL_OK = 0,
+	CALL_ERR_PEER_OFFLINE = 2001,
+	CALL_ERR_PEER_BUSY = 2002,
+	CALL_ERR_NOT_FRIEND = 2003,
+	CALL_ERR_INVALID_PEER = 2004,
+	CALL_ERR_NOT_FOUND = 2005,
+	CALL_ERR_ILLEGAL_STATE = 2006,
+	CALL_ERR_TOO_FREQUENT = 2007,
+	CALL_ERR_INTERNAL = 2008,
+	CALL_ERR_SDP_TOO_LARGE = 2009,
+};
