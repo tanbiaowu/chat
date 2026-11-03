@@ -60,5 +60,8 @@ logs/
 # 服务端 Linux 上的 cmake 构建目录
 /server/*/build/
 
+# Docker 构建上下文里拷贝的 mysql-connector 运行库
+/server/*/mysql-connector-cpp-lib/
+
 # 本地临时脚本/编译桩
 /.dsh/
