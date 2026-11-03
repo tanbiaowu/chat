@@ -275,6 +275,9 @@ public:
 	~RedisMgr();
 	bool Get(const std::string &key, std::string& value);
 	bool Set(const std::string &key, const std::string &value);
+
+	// SET key value NX EX ttl，抢到返回 true（通话占位用）
+	bool SetNxWithTtl(const std::string &key, const std::string &value, int ttl_seconds);
 	bool LPush(const std::string &key, const std::string &value);
 	bool LPop(const std::string &key, std::string& value);
 	bool RPush(const std::string& key, const std::string& value);

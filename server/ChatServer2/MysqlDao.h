@@ -292,6 +292,11 @@ public:
 	bool AddChatMsg(std::vector<std::shared_ptr<ChatMessage>>& chat_datas);
 	bool AddChatMsg(std::shared_ptr<ChatMessage> chat_data);
 	std::shared_ptr<ChatMessage> GetChatMsg(int message_id);
+
+	// 通话记录：创建 / 接通 / 结束
+	bool CreateCallRecord(const std::string& call_id, int from_uid, int to_uid, int mode, int64_t thread_id);
+	bool SetCallAnswered(const std::string& call_id);
+	bool CloseCallRecord(const std::string& call_id, int end_reason, int duration);
 private:
 	std::unique_ptr<MySqlPool> pool_;
 };

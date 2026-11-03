@@ -1101,3 +1101,98 @@ std::shared_ptr<ChatMessage> MysqlDao::GetChatMsg(int message_id)
 	}
 }
 
+bool MysqlDao::CreateCallRecord(const std::string& call_id, int from_uid, int to_uid,
+	int mode, int64_t thread_id)
+{
+	auto con = pool_->getConnection();
+	if (!con) {
+		return false;
+	}
+	Defer defer([this, &con]() {
+		pool_->returnConnection(std::move(con));
+		});
+	auto& conn = con->_con;
+
+	try {
+		conn->setAutoCommit(false);
+		auto pstmt = std::unique_ptr<sql::PreparedStatement>(
+			conn->prepareStatement(
+				"INSERT INTO call_record "
+				"(call_id, from_uid, to_uid, mode, state, thread_id, create_time, end_reason, duration) "
+				"VALUES (?, ?, ?, ?, 0, ?, NOW(), 0, 0)"
+			));
+
+		pstmt->setString(1, call_id);
+		pstmt->setInt(2, from_uid);
+		pstmt->setInt(3, to_uid);
+		pstmt->setInt(4, mode);
+		pstmt->setInt64(5, thread_id);
+
+		pstmt->executeUpdate();
+		conn->commit();
+		return true;
+	}
+	catch (sql::SQLException& e) {
+		std::cerr << "CreateCallRecord SQLException: " << e.what() << std::endl;
+		try { conn->rollback(); }
+		catch (...) {}
+		return false;
+	}
+}
+
+bool MysqlDao::SetCallAnswered(const std::string& call_id)
+{
+	auto con = pool_->getConnection();
+	if (!con) {
+		return false;
+	}
+	Defer defer([this, &con]() {
+		pool_->returnConnection(std::move(con));
+		});
+	auto& conn = con->_con;
+
+	try {
+		auto pstmt = std::unique_ptr<sql::PreparedStatement>(
+			conn->prepareStatement(
+				"UPDATE call_record SET state = 1, answer_time = NOW() "
+				"WHERE call_id = ? AND state = 0"
+			));
+		pstmt->setString(1, call_id);
+		pstmt->executeUpdate();
+		return true;
+	}
+	catch (sql::SQLException& e) {
+		std::cerr << "SetCallAnswered SQLException: " << e.what() << std::endl;
+		return false;
+	}
+}
+
+bool MysqlDao::CloseCallRecord(const std::string& call_id, int end_reason, int duration)
+{
+	auto con = pool_->getConnection();
+	if (!con) {
+		return false;
+	}
+	Defer defer([this, &con]() {
+		pool_->returnConnection(std::move(con));
+		});
+	auto& conn = con->_con;
+
+	try {
+		auto pstmt = std::unique_ptr<sql::PreparedStatement>(
+			conn->prepareStatement(
+				"UPDATE call_record SET state = 2, end_time = NOW(), "
+				"duration = ?, end_reason = ? "
+				"WHERE call_id = ? AND state < 2"
+			));
+		pstmt->setInt(1, duration);
+		pstmt->setInt(2, end_reason);
+		pstmt->setString(3, call_id);
+		pstmt->executeUpdate();
+		return true;
+	}
+	catch (sql::SQLException& e) {
+		std::cerr << "CloseCallRecord SQLException: " << e.what() << std::endl;
+		return false;
+	}
+}
