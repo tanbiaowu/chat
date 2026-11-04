@@ -12,10 +12,13 @@
 
 #include <chrono>
 #include <iostream>
+#include <sstream>
 #include <thread>
 #include <vector>
 
 namespace {
+
+const char* CROSS_CALL_QUEUE_PREFIX = "call:cross:";
 
 int64_t NowSeconds()
 {
@@ -50,9 +53,66 @@ int CallTimeoutSeconds()
 	}
 }
 
+// ICE 配置：config.ini [Call] ice_servers 用逗号分隔，单个条目支持
+//   stun:host:port
+//   turn:host:port|user|password
+// 内网阶段留空即只用 host candidate，客户端拿到的就是空数组
+Json::Value BuildIceServers(const std::string& raw)
+{
+	Json::Value arr(Json::arrayValue);
+	if (raw.empty()) {
+		return arr;
+	}
+
+	std::stringstream ss(raw);
+	std::string item;
+	while (std::getline(ss, item, ',')) {
+		// 去空白
+		auto begin = item.find_first_not_of(" \t\r\n");
+		if (begin == std::string::npos) {
+			continue;
+		}
+		auto end = item.find_last_not_of(" \t\r\n");
+		item = item.substr(begin, end - begin + 1);
+		if (item.empty()) {
+			continue;
+		}
+
+		std::string url = item;
+		std::string user;
+		std::string pass;
+		auto p1 = item.find('|');
+		if (p1 != std::string::npos) {
+			url = item.substr(0, p1);
+			auto p2 = item.find('|', p1 + 1);
+			if (p2 == std::string::npos) {
+				user = item.substr(p1 + 1);
+			}
+			else {
+				user = item.substr(p1 + 1, p2 - p1 - 1);
+				pass = item.substr(p2 + 1);
+			}
+		}
+
+		Json::Value server(Json::objectValue);
+		Json::Value urls(Json::arrayValue);
+		urls.append(url);
+		server["urls"] = urls;
+		if (!user.empty()) {
+			server["username"] = user;
+		}
+		if (!pass.empty()) {
+			server["credential"] = pass;
+		}
+		arr.append(server);
+	}
+	return arr;
+}
+
 }  // namespace
 
-CallMgr::CallMgr() : _stop(false), _timer_started(false)
+
+CallMgr::CallMgr() : _stop(false), _timer_started(false), _cross_stop(false), _cross_started(false)
 {
 	StartTimerThread();
 }
@@ -60,11 +120,53 @@ CallMgr::CallMgr() : _stop(false), _timer_started(false)
 CallMgr::~CallMgr()
 {
 	_stop = true;
+	_cross_stop = true;
 	if (_timer_thread.joinable()) {
 		_timer_thread.join();
 	}
+	if (_cross_thread.joinable()) {
+		_cross_thread.join();
+	}
 }
 
+void CallMgr::StartCrossRelay()
+{
+	if (_cross_started) {
+		return;
+	}
+	_cross_started = true;
+	_cross_thread = std::thread([this]() { CrossRelayLoop(); });
+}
+
+// 跨服信令转发：BLPOP 阻塞等本服队列，取到后按 uid 找到本服会话下发
+void CallMgr::CrossRelayLoop()
+{
+	const std::string key = std::string(CROSS_CALL_QUEUE_PREFIX) +
+		ConfigMgr::Inst()["SelfServer"]["Name"];
+	Json::Reader reader;
+
+	while (!_cross_stop) {
+		std::string payload;
+		if (!RedisMgr::GetInstance()->BLPop(key, payload, 1)) {
+			continue;
+		}
+
+		Json::Value relay;
+		if (!reader.parse(payload, relay)) {
+			std::cout << "cross call relay: bad payload" << std::endl;
+			continue;
+		}
+
+		const int uid = relay["uid"].asInt();
+		Json::Value msg = relay["msg"];
+		auto session = UserMgr::GetInstance()->GetSession(uid);
+		if (!session) {
+			std::cout << "cross call relay: session gone, uid:" << uid << std::endl;
+			continue;
+		}
+		session->Send(msg.toStyledString(), ID_NOTIFY_CALL_SIGNAL_REQ);
+	}
+}
 void CallMgr::StartTimerThread()
 {
 	if (_timer_started) {
@@ -249,8 +351,8 @@ Json::Value CallMgr::HandleInvite(int from_uid, const Json::Value& msg)
 	}
 
 	rsp["call_id"] = call_id;
-	// 内网阶段不配置 STUN/TURN，客户端拿到空数组即只使用 host candidate
-	rsp["ice_servers"] = Json::Value(Json::arrayValue);
+	// ICE 由服务器下发（config.ini [Call] ice_servers），内网留空即只用 host candidate
+	rsp["ice_servers"] = BuildIceServers(ConfigMgr::Inst()["Call"]["ice_servers"]);
 	rsp["rtc_config"] = Json::Value(Json::objectValue);
 	rsp["rtc_config"]["sdp_semantics"] = "unified_plan";
 	return rsp;
@@ -372,9 +474,16 @@ bool CallMgr::NotifyUser(int uid, const Json::Value& msg)
 		return true;
 	}
 
-	// 跨服推送需要新增 ChatService::NotifyCallSignal，P0 阶段先不支持，
-	// 让主叫收到"对方不在线"，避免出现只响铃一半的状态。
-	std::cout << "call signal cross server not supported yet, uid:" << uid
+	// 跨服：信令写入对方服务器的 Redis 队列 call:cross:<server_name>，
+	// 由对方的跨服转发线程取出后投给本机会话（不依赖 gRPC 服务定义变更）
+	Json::Value relay;
+	relay["uid"] = uid;
+	relay["msg"] = msg;
+	if (RedisMgr::GetInstance()->RPush(CROSS_CALL_QUEUE_PREFIX + server_name,
+		relay.toStyledString())) {
+		return true;
+	}
+	std::cout << "call signal relay failed, uid:" << uid
 		<< " server:" << server_name << std::endl;
 	return false;
 }

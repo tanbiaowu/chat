@@ -232,6 +232,8 @@ void LogicSystem::LoginHandler(shared_ptr<CSession> session, const short &msg_id
 					old_session->NotifyOffline(uid);
 					//清除旧的连接
 					_p_server->ClearSession(old_session->GetSessionId());
+					//旧连接被踢掉，进行中的通话也要结束
+					CallMgr::GetInstance()->OnUserOffline(uid);
 				}
 
 			}

@@ -65,3 +65,12 @@ logs/
 
 # 本地临时脚本/编译桩
 /.dsh/
+
+# RTC 构建产物与第三方依赖（本地）
+client/rtc/out/
+client/rtc/build*/
+client/build-check/
+third_party/*
+!third_party/libcxx-config/
+server/build_*.log
+server/common/_probe*

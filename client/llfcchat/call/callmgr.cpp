@@ -1,11 +1,152 @@
 #include "callmgr.h"
 #include "calldialog.h"
 #include "global.h"
+#include "irtcengine.h"
+#include "rtcengine.h"
 #include "tcpmgr.h"
 
 #include <QDateTime>
 #include <QDebug>
+#include <QJsonArray>
 #include <QJsonDocument>
+
+CallMgr::~CallMgr()
+{
+    StopMedia();
+}
+
+void CallMgr::EnsureRtcEngine()
+{
+    if (_rtc) {
+        return;
+    }
+    if (!RtcEngineAvailable()) {
+        qWarning() << "rtc engine not available, call keeps signalling only:"
+                   << RtcEngineBuildInfo();
+        return;
+    }
+
+    _rtc = CreateInProcessEngine();
+    if (!_rtc) {
+        return;
+    }
+    qInfo() << "rtc engine ready:" << _rtc->Version();
+
+    // 引擎回调都在 Qt 主线程（RtcEngineBridge 已转投），可直接发信令/改 UI
+    _rtc->on_local_sdp = [this](const QString& type, const QString& sdp) {
+        if (_state != State::Connecting && _state != State::Connected) {
+            return;
+        }
+        QJsonObject obj;
+        obj["action"] = QStringLiteral("sdp");
+        obj["call_id"] = _call_id;
+        obj["type"] = type;
+        obj["sdp"] = sdp;
+        SendSignal(obj);
+        qInfo() << "local sdp sent, type:" << type << "bytes:" << sdp.size();
+
+        if (type == QLatin1String("offer")) {
+            _offer_sent = true;
+        }
+        if (_dialog && _state == State::Connecting) {
+            _dialog->SetStatus(QStringLiteral("正在建立媒体连接…"));
+        }
+    };
+
+    _rtc->on_ice = [this](const RtcIceCandidate& c) {
+        if (_state != State::Connecting && _state != State::Connected) {
+            return;
+        }
+        QJsonObject obj;
+        obj["action"] = QStringLiteral("ice");
+        obj["call_id"] = _call_id;
+        obj["candidate"] = c.candidate;
+        obj["sdp_mid"] = c.sdp_mid;
+        obj["sdp_mline_index"] = c.sdp_mline_index;
+        SendSignal(obj);
+    };
+
+    _rtc->on_state = [this](RtcState s) {
+        qInfo() << "rtc state:" << int(s);
+        if (s == RtcState::Connected) {
+            if (_state == State::Connecting) {
+                SetState(State::Connected);
+                if (_dialog) {
+                    _dialog->ShowConnected();
+                }
+            }
+        }
+        else if (s == RtcState::Failed) {
+            if (_dialog) {
+                _dialog->ShowEnded(QStringLiteral("媒体连接失败"));
+            }
+            DeclineCall();
+        }
+    };
+
+    _rtc->on_error = [this](int code, const QString& msg) {
+        qWarning() << "rtc error:" << code << msg;
+        if (_dialog && (_state == State::Connecting || _state == State::Connected)) {
+            _dialog->ShowEnded(QStringLiteral("媒体错误 %1").arg(code));
+        }
+    };
+}
+
+void CallMgr::StartMedia(const QJsonArray& ice_servers)
+{
+    if (_rtc_started) {
+        return;
+    }
+    EnsureRtcEngine();
+    if (!_rtc) {
+        return;
+    }
+
+    QList<RtcIceServerCfg> servers;
+    for (const QJsonValue& v : ice_servers) {
+        if (!v.isObject()) {
+            continue;
+        }
+        const QJsonObject o = v.toObject();
+        RtcIceServerCfg cfg;
+        const QJsonValue urls = o.value(QStringLiteral("urls"));
+        if (urls.isArray()) {
+            for (const QJsonValue& u : urls.toArray()) {
+                cfg.urls << u.toString();
+            }
+        }
+        else {
+            cfg.urls << urls.toString();
+        }
+        cfg.username = o.value(QStringLiteral("username")).toString();
+        cfg.credential = o.value(QStringLiteral("credential")).toString();
+        if (!cfg.urls.isEmpty()) {
+            servers.append(cfg);
+        }
+    }
+
+    const CallMediaMode mode = (_mode == 2) ? CallMediaMode::Video : CallMediaMode::Audio;
+    // P1 只有音频：语音通话给 64kbps 上限，够 opus 单声道用
+    const bool ok = _rtc->Start(mode, 64, servers);
+    _rtc_started = ok;
+    if (!ok) {
+        qWarning() << "rtc start failed";
+        return;
+    }
+    qInfo() << "rtc started, mode:" << _mode << "ice servers:" << servers.size();
+    if (_dialog) {
+        _dialog->SetStatus(QStringLiteral("正在建立媒体连接…"));
+    }
+}
+
+void CallMgr::StopMedia()
+{
+    if (_rtc && _rtc_started) {
+        _rtc->Stop();
+    }
+    _rtc_started = false;
+    _offer_sent = false;
+}
 
 CallMgr::CallMgr()
 {
@@ -67,6 +208,9 @@ void CallMgr::AcceptCall()
     if (_dialog) {
         _dialog->SetStatus(QStringLiteral("正在建立连接…"));
     }
+
+    // 被叫：accept 已发出，媒体在本地就绪，等主叫的 offer 到了自动回 answer
+    StartMedia(QJsonArray());
 }
 
 void CallMgr::DeclineCall()
@@ -88,6 +232,7 @@ void CallMgr::DeclineCall()
     obj["call_id"] = _call_id;
     SendSignal(obj);
 
+    StopMedia();
     _ring_timer.stop();
     SetState(State::Ended);
     CloseDialog();
@@ -115,7 +260,9 @@ void CallMgr::OnCallSignal(const QJsonObject& msg)
             }
 
             _call_id = msg.value(QStringLiteral("call_id")).toString();
-            qInfo() << "call invited ok, call_id:" << _call_id;
+            _ice_servers = msg.value(QStringLiteral("ice_servers")).toArray();
+            qInfo() << "call invited ok, call_id:" << _call_id
+                    << "ice servers:" << _ice_servers.size();
             return;
         }
 
@@ -125,6 +272,10 @@ void CallMgr::OnCallSignal(const QJsonObject& msg)
                 _dialog->ShowConnected();
             }
             qInfo() << "call connected, call_id:" << _call_id;
+            StartMedia(_ice_servers);
+            if (_rtc && _rtc_started) {
+                _rtc->CreateOffer();   // 主叫：offer 由引擎回调 on_local_sdp 发回服务器
+            }
             return;
         }
 
@@ -171,6 +322,10 @@ void CallMgr::OnCallSignal(const QJsonObject& msg)
                 _dialog->ShowConnected();
             }
             qInfo() << "call connected, call_id:" << _call_id;
+            StartMedia(_ice_servers);
+            if (_rtc && _rtc_started) {
+                _rtc->CreateOffer();
+            }
         }
         return;
     }
@@ -182,6 +337,7 @@ void CallMgr::OnCallSignal(const QJsonObject& msg)
 
         const int reason = msg.value(QStringLiteral("reason")).toInt();
         _ring_timer.stop();
+        StopMedia();
         SetState(State::Ended);
 
         if (_dialog) {
@@ -193,9 +349,37 @@ void CallMgr::OnCallSignal(const QJsonObject& msg)
         return;
     }
 
-    if (action == QStringLiteral("sdp") || action == QStringLiteral("ice")) {
-        // P2 接入 RtcEngine 后在这里喂给 PeerConnection
-        qDebug() << "media signal ignored in P0, action:" << action;
+    if (action == QStringLiteral("sdp")) {
+        const QString type = msg.value(QStringLiteral("type")).toString();
+        const QString sdp = msg.value(QStringLiteral("sdp")).toString();
+        if (sdp.isEmpty()) {
+            return;
+        }
+        // 媒体没起来时也要保证能应答：收到 offer 才建引擎
+        if (!_rtc_started) {
+            StartMedia(QJsonArray());
+        }
+        if (!_rtc) {
+            qWarning() << "sdp received but rtc engine unavailable";
+            return;
+        }
+        qInfo() << "remote sdp received, type:" << type << "bytes:" << sdp.size();
+        _rtc->SetRemoteSdp(type, sdp);
+        return;
+    }
+
+    if (action == QStringLiteral("ice")) {
+        if (!_rtc) {
+            return;
+        }
+        RtcIceCandidate c;
+        c.candidate = msg.value(QStringLiteral("candidate")).toString();
+        c.sdp_mid = msg.value(QStringLiteral("sdp_mid")).toString();
+        c.sdp_mline_index = msg.value(QStringLiteral("sdp_mline_index")).toInt();
+        if (c.candidate.isEmpty()) {
+            return;
+        }
+        _rtc->AddIceCandidate(c);
         return;
     }
 
@@ -215,6 +399,7 @@ void CallMgr::OnRingTimeout()
     obj["call_id"] = _call_id;
     SendSignal(obj);
 
+    StopMedia();
     SetState(State::Ended);
     if (outgoing && _dialog) {
         _dialog->ShowEnded(QStringLiteral("无人接听"));
@@ -269,11 +454,13 @@ void CallMgr::CloseDialog()
 
 void CallMgr::ResetCall()
 {
+    StopMedia();
     CloseDialog();
     _call_id.clear();
     _peer_uid = 0;
     _mode = 1;
     _thread_id = 0;
+    _ice_servers = QJsonArray();
     SetState(State::Idle);
 }
 

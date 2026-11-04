@@ -1,3 +1,5 @@
+//通话信令：断线兜底需要 EndCall
+#include "CallMgr.h"
 #include "CSession.h"
 #include <mutex>
 #include "CServer.h"
@@ -327,6 +329,9 @@ void CSession::DealExceptionSession()
 		//说明有客户在其他服务器异地登录了
 		return;
 	}
+
+	//通话兜底：确认是本会话掉线后再结束通话，避免异地登录误伤新会话
+	CallMgr::GetInstance()->OnUserOffline(_user_uid);
 
 	RedisMgr::GetInstance()->Del(USER_SESSION_PREFIX + uid_str);
 	//清除用户登录信息

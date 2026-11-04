@@ -306,6 +306,30 @@ bool RedisMgr::HDel(const std::string& key, const std::string& field)
 	return success;
 }
 
+bool RedisMgr::BLPop(const std::string &key, std::string& value, int timeout_sec)
+{
+	auto connect = _con_pool->getConnection();
+	if (connect == nullptr) {
+		return false;
+	}
+	auto reply = (redisReply*)redisCommand(connect, "BLPOP %s %d", key.c_str(), timeout_sec);
+	if (reply == nullptr) {
+		_con_pool->returnConnection(connect);
+		return false;
+	}
+
+	bool ok = false;
+	if (reply->type == REDIS_REPLY_ARRAY && reply->elements == 2 &&
+		reply->element[1]->type == REDIS_REPLY_STRING) {
+		value.assign(reply->element[1]->str, reply->element[1]->len);
+		ok = true;
+	}
+
+	freeReplyObject(reply);
+	_con_pool->returnConnection(connect);
+	return ok;
+}
+
 bool RedisMgr::Del(const std::string &key)
 {
 	auto connect = _con_pool->getConnection();

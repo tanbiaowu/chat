@@ -2,12 +2,16 @@
 #define CALLMGR_H
 
 #include <QObject>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QTimer>
 #include "singleton.h"
 
+#include <memory>
+
 class CallDialog;
+class IRtcEngine;
 
 // 客户端通话状态机
 //
@@ -36,6 +40,9 @@ public:
     // 发起通话：mode 1=语音 2=视频
     void StartCall(int peer_uid, int mode, int thread_id = 0);
 
+    // 析构必须在 public：Singleton 用 shared_ptr 托管，删除器需要能访问
+    ~CallMgr() override;
+
     // 来电弹窗上点“接听”
     void AcceptCall();
 
@@ -62,6 +69,12 @@ private:
     void CloseDialog();
     QString ReasonText(int reason) const;
 
+    // 媒体（P1）：只有信令走通、双方都 accept 之后才建立 PeerConnection
+    void EnsureRtcEngine();
+    void StartMedia(const QJsonArray& ice_servers);
+    void StopMedia();
+    bool MediaActive() const { return _rtc_started; }
+
     State _state = State::Idle;
     QString _call_id;
     int _peer_uid = 0;
@@ -69,6 +82,11 @@ private:
     int _thread_id = 0;
     QTimer _ring_timer;
     CallDialog* _dialog = nullptr;
+
+    std::unique_ptr<IRtcEngine> _rtc;
+    bool _rtc_started = false;
+    bool _offer_sent = false;
+    QJsonArray _ice_servers;
 };
 
 #endif // CALLMGR_H

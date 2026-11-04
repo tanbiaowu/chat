@@ -2,6 +2,7 @@
 //
 
 #include "LogicSystem.h"
+#include "CallMgr.h"
 #include <condition_variable>
 #include <csignal>
 #include <thread>
@@ -69,6 +70,8 @@ int main()
 	
 		//将Cserver注册给逻辑类方便以后清除连接
 		LogicSystem::GetInstance()->SetServer(pointer_server);
+		// 跨服通话信令中转线程：其他 ChatServer 上的用户通过 Redis 队列送达
+		CallMgr::GetInstance()->StartCrossRelay();
 		io_context.run();
 
 		grpc_server_thread.join();

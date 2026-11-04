@@ -15,6 +15,8 @@ DESTDIR = ./bin
 
 # 头文件搜索路径
 INCLUDEPATH += core network login mainwindow chat bubbles contacts widgets call
+# llfcrtc.dll 的纯 C ABI 头（rtcbridge.h），DLL 本身由 rtc/build_rtc.bat 产出
+INCLUDEPATH += $$PWD/../rtc
 
 DEFINES += QT_DEPRECATED_WARNINGS
 
@@ -31,6 +33,7 @@ SOURCES += \
     network/filetcpmgr.cpp \
     call/callmgr.cpp \
     call/calldialog.cpp \
+    call/rtcengine.cpp \
     login/logindialog.cpp \
     login/registerdialog.cpp \
     login/resetdialog.cpp \
@@ -86,6 +89,9 @@ HEADERS += \
     network/filetcpmgr.h \
     call/callmgr.h \
     call/calldialog.h \
+    call/irtcengine.h \
+    call/rtcengine.h \
+    ../rtc/rtcbridge.h \
     login/logindialog.h \
     login/registerdialog.h \
     login/resetdialog.h \
@@ -195,3 +201,9 @@ CONFIG(debug, debug|release) {
 }
 
 win32-msvc*:QMAKE_CXXFLAGS += /wd"4819" /utf-8
+
+# 媒体库（P1）：llfcrtc.dll 拷到 exe 同目录；不存在时跳过，通话自动降级为无媒体
+RtcDllPath = $${PWD}/../rtc/out/llfcrtc.dll
+RtcDllPath = $$replace(RtcDllPath, /, \\)
+QMAKE_POST_LINK += & if exist \"$$RtcDllPath\" copy /Y \"$$RtcDllPath\" \"$$OutputDir\"
+

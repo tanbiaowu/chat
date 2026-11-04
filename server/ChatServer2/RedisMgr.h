@@ -282,6 +282,8 @@ public:
 	bool LPop(const std::string &key, std::string& value);
 	bool RPush(const std::string& key, const std::string& value);
 	bool RPop(const std::string& key, std::string& value);
+	// 阻塞出队（BLPOP），超时返回 false。跨服通话信令队列用，避免轮询空转刷日志
+	bool BLPop(const std::string &key, std::string& value, int timeout_sec);
 	bool HSet(const std::string &key, const std::string  &hkey, const std::string &value);
 	bool HSet(const char* key, const char* hkey, const char* hvalue, size_t hvaluelen);
 	std::string HGet(const std::string &key, const std::string &hkey);
