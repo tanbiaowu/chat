@@ -10,6 +10,9 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include "tcpmgr.h"
+#include "callmgr.h"
+#include <QMenu>
+#include <QAction>
 #include <QUuid>
 #include <QStandardPaths>
 #include "filetcpmgr.h"
@@ -28,6 +31,12 @@ ChatPage::ChatPage(QWidget *parent) :
     ui->emo_lb->SetState("normal","hover","press","normal","hover","press");
     ui->file_lb->SetState("normal","hover","press","normal","hover","press");
 
+    //标题栏通话按钮：微信风格（白底圆角，悬停浅灰）
+    ui->call_btn->setText(QStringLiteral("通话"));
+    ui->call_btn->setStyleSheet(QStringLiteral(
+        "QPushButton { background: transparent; border: none; border-radius: 15px; color: #333333; font-size: 12px; }"
+        "QPushButton:hover { background-color: #F2F3F5; }"));
+
 }
 
 ChatPage::~ChatPage()
@@ -41,6 +50,7 @@ void ChatPage::SetChatData(std::shared_ptr<ChatThreadData> chat_data) {
     if(other_id == 0) {
         //说明是群聊
         ui->title_lb->setText(_chat_data->GetGroupName());
+        ui->call_btn->hide();   // 群聊暂不支持通话
         //todo...加载群聊信息和成员信息
         return;
     }
@@ -51,6 +61,7 @@ void ChatPage::SetChatData(std::shared_ptr<ChatThreadData> chat_data) {
         return;
     }
     ui->title_lb->setText(friend_info->_name);
+    ui->call_btn->show();   // 私聊可发起通话
     ui->chat_data_list->removeAllItem();
     _unrsp_item_map.clear();
     _base_item_map.clear();
@@ -559,6 +570,29 @@ void ChatPage::on_send_btn_clicked() {
     }
 }
 
+
+
+void ChatPage::on_call_btn_clicked()
+{
+    if (!_chat_data || _chat_data->GetOtherId() <= 0) {
+        return;  // 群聊暂不支持通话
+    }
+
+    QMenu menu(this);
+    QAction* voice = menu.addAction(QStringLiteral("语音通话"));
+    QAction* video = menu.addAction(QStringLiteral("视频通话"));
+    QAction* chosen = menu.exec(ui->call_btn->mapToGlobal(QPoint(0, ui->call_btn->height())));
+    if (!chosen) {
+        return;
+    }
+    const int other_id = _chat_data->GetOtherId();
+    const int thread_id = _chat_data->GetThreadId();
+    if (chosen == voice) {
+        CallMgr::GetInstance()->StartCall(other_id, 1, thread_id);
+    } else if (chosen == video) {
+        CallMgr::GetInstance()->StartCall(other_id, 2, thread_id);
+    }
+}
 
 void ChatPage::on_receive_btn_clicked()
 {

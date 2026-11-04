@@ -127,10 +127,16 @@ void CallDialog::SetupUi()
     _speaker_btn->setFixedSize(64, 64);
     _speaker_btn->setCursor(Qt::PointingHandCursor);
 
+    // 挂断：独立按钮（不能与 _decline_btn 共用，否则会被布局 reparent 导致来电时消失）
+    _hangup_btn = new QPushButton(QStringLiteral("挂断"), _talk_btns);
+    _hangup_btn->setObjectName(QStringLiteral("decline"));   // 复用红色样式
+    _hangup_btn->setFixedSize(64, 64);
+    _hangup_btn->setCursor(Qt::PointingHandCursor);
+
     talk_row->addStretch();
     talk_row->addWidget(_mute_btn);
     talk_row->addWidget(_speaker_btn);
-    talk_row->addWidget(_decline_btn);
+    talk_row->addWidget(_hangup_btn);
     talk_row->addStretch();
     root->addWidget(_talk_btns);
 
@@ -143,8 +149,16 @@ void CallDialog::SetupUi()
         emit sig_accepted();
     });
 
-    // 拒绝/取消/挂断
+    // 拒绝/取消（来电/去电行）
     connect(_decline_btn, &QPushButton::clicked, this, [this]() {
+        StopRing();
+        _closed_by_user = true;
+        hide();
+        emit sig_declined();
+    });
+
+    // 挂断（通话中行）
+    connect(_hangup_btn, &QPushButton::clicked, this, [this]() {
         StopRing();
         _closed_by_user = true;
         hide();
@@ -236,7 +250,6 @@ void CallDialog::ShowConnected()
 
     _call_btns->hide();
     _talk_btns->show();
-    _decline_btn->setText(QStringLiteral("挂断"));
 
     _call_elapsed.start();
     _clock_timer.start();

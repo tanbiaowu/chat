@@ -33,9 +33,12 @@ private slots:
 
     void on_receive_btn_clicked();
 
-    //½ÓÊÕPictureBubble´«»ØÀ´µÄÔİÍ£ĞÅºÅ
+    //æ ‡é¢˜æ é€šè¯æŒ‰é’®ï¼šå¼¹å‡ºè¯­éŸ³/è§†é¢‘é€šè¯ä¸‹æ‹‰èœå•
+    void on_call_btn_clicked();
+
+    //æ¥æ”¶PictureBubbleä¼ å›æ¥çš„æš‚åœä¿¡å·
     void on_clicked_paused(QString unique_name, TransferType transfer_type);
-    //½ÓÊÕPictureBubble´«»ØÀ´µÄ¼ÌĞøĞÅºÅ
+    //æ¥æ”¶PictureBubbleä¼ å›æ¥çš„ç»§ç»­ä¿¡å·
     void on_clicked_resume(QString unique_name, TransferType transfer_type);
 
 private:
@@ -43,9 +46,9 @@ private:
     Ui::ChatPage *ui;
     std::shared_ptr<ChatThreadData> _chat_data;
     QMap<QString, QWidget*>  _bubble_map;
-    //¹ÜÀíÎ´»Ø¸´ÁÄÌìĞÅÏ¢
+    //ç®¡ç†æœªå›å¤èŠå¤©ä¿¡æ¯
     QHash<QString, ChatItemBase*> _unrsp_item_map;
-    //¹ÜÀíÒÑ¾­»Ø¸´µÄÏûÏ¢
+    //ç®¡ç†å·²ç»å›å¤çš„æ¶ˆæ¯
     QHash<qint64, ChatItemBase*> _base_item_map;
 };
 
