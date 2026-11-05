@@ -48,9 +48,6 @@ void CallMgr::EnsureRtcEngine()
         if (type == QLatin1String("offer")) {
             _offer_sent = true;
         }
-        if (_dialog && _state == State::Connecting) {
-            _dialog->SetStatus(QStringLiteral("正在建立媒体连接…"));
-        }
     };
 
     _rtc->on_ice = [this](const RtcIceCandidate& c) {
@@ -88,6 +85,13 @@ void CallMgr::EnsureRtcEngine()
         qWarning() << "rtc error:" << code << msg;
         if (_dialog && (_state == State::Connecting || _state == State::Connected)) {
             _dialog->ShowEnded(QStringLiteral("媒体错误 %1").arg(code));
+        }
+    };
+
+    // 视频帧：本地预览进右上角小窗，远端画面铺主区域
+    _rtc->on_video_frame = [this](const QImage& img, bool is_local) {
+        if (_dialog && _state != State::Ended) {
+            _dialog->SetVideoFrame(img, is_local);
         }
     };
 }
@@ -134,9 +138,6 @@ void CallMgr::StartMedia(const QJsonArray& ice_servers)
         return;
     }
     qInfo() << "rtc started, mode:" << _mode << "ice servers:" << servers.size();
-    if (_dialog) {
-        _dialog->SetStatus(QStringLiteral("正在建立媒体连接…"));
-    }
 }
 
 void CallMgr::StopMedia()
@@ -267,15 +268,13 @@ void CallMgr::OnCallSignal(const QJsonObject& msg)
         }
 
         if (action == QStringLiteral("accept") && err == 0 && _state == State::Connecting) {
+            // 这是被叫端：accept 请求的 rsp 回来了。媒体已经在 AcceptCall() 里 StartMedia 过了，
+            // 这里只更新状态，等主叫的 offer 到了自动回 answer。
             SetState(State::Connected);
             if (_dialog) {
                 _dialog->ShowConnected();
             }
-            qInfo() << "call connected, call_id:" << _call_id;
-            StartMedia(_ice_servers);
-            if (_rtc && _rtc_started) {
-                _rtc->CreateOffer();   // 主叫：offer 由引擎回调 on_local_sdp 发回服务器
-            }
+            qInfo() << "call accepted by us, call_id:" << _call_id;
             return;
         }
 
@@ -335,17 +334,16 @@ void CallMgr::OnCallSignal(const QJsonObject& msg)
             return;
         }
 
-        const int reason = msg.value(QStringLiteral("reason")).toInt();
         _ring_timer.stop();
         StopMedia();
         SetState(State::Ended);
 
         if (_dialog) {
-            _dialog->ShowEnded(ReasonText(reason));
+            _dialog->hide();
         }
-        qInfo() << "call ended, call_id:" << _call_id << "reason:" << reason;
+        qInfo() << "call ended, call_id:" << _call_id;
 
-        QTimer::singleShot(1500, this, &CallMgr::ResetCall);
+        QTimer::singleShot(500, this, &CallMgr::ResetCall);
         return;
     }
 
@@ -432,6 +430,16 @@ void CallMgr::ShowDialog(const QString& name, bool incoming)
         _dialog = new CallDialog();
         connect(_dialog, &CallDialog::sig_accepted, this, &CallMgr::AcceptCall);
         connect(_dialog, &CallDialog::sig_declined, this, &CallMgr::DeclineCall);
+        connect(_dialog, &CallDialog::sig_camera_toggled, this, [this](bool on) {
+            if (_rtc) {
+                _rtc->SetCameraEnabled(on);
+            }
+        });
+        connect(_dialog, &CallDialog::sig_mute_toggled, this, [this](bool muted) {
+            if (_rtc) {
+                _rtc->SetMute(muted);
+            }
+        });
     }
 
     if (incoming) {

@@ -93,6 +93,8 @@ public:
     std::function<void(RtcState)> on_state;
     std::function<void(const RtcCallStats&)> on_stats;
     std::function<void(int code, const QString& msg)> on_error;
+    // 视频帧：is_local=true 是本地摄像头预览，false 是远端画面
+    std::function<void(const QImage& frame, bool is_local)> on_video_frame;
 };
 
 // 工厂：进程内实现（P1）；将来多进程时新增 CreateIpcEngine 即可，调用方不改

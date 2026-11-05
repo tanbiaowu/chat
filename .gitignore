@@ -74,3 +74,16 @@ third_party/*
 !third_party/libcxx-config/
 server/build_*.log
 server/common/_probe*
+
+# 本地临时 SSH / 监听脚本（排查问题用，不进版本控制）
+ssh_*.py
+watch_*.sh
+watch_*.py
+_check_*.sh
+_check_*.py
+_fix_*.sh
+_fix_*.py
+_del_*.sh
+_del_*.py
+_find_*.sh
+_find_*.py

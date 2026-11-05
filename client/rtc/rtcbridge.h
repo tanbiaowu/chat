@@ -14,7 +14,9 @@
 extern "C" {
 #endif
 
-#define LLFC_RTC_ABI_VERSION 1
+#include <stdint.h>
+
+#define LLFC_RTC_ABI_VERSION 2
 
 // 导出宏：编译 DLL 时定义 LLFC_RTC_BUILD，Qt 侧包含头文件时自动走 dllimport
 #if defined(_WIN32)
@@ -37,6 +39,12 @@ typedef void (*llfc_rtc_state_cb)(void* user, int state);                       
 typedef void (*llfc_rtc_stats_cb)(void* user, int bitrate_kbps, int rtt_ms, int loss_permille, const char* codec);
 typedef void (*llfc_rtc_error_cb)(void* user, int code, const char* msg);
 
+// 视频帧回调：RGBA8888 紧排（stride 已按 width*4 对齐交给上层自行校验）。
+// is_local 1=本地采集预览 0=远端收到的画面。
+// 在媒体线程里同步回调，实现侧必须立刻拷走，不得保存这个指针。
+typedef void (*llfc_rtc_video_cb)(void* user, const uint8_t* rgba,
+                                  int width, int height, int stride, int is_local);
+
 typedef struct llfc_rtc_callbacks {
     llfc_rtc_log_cb on_log;
     llfc_rtc_sdp_cb on_local_sdp;
@@ -44,6 +52,7 @@ typedef struct llfc_rtc_callbacks {
     llfc_rtc_state_cb on_state;
     llfc_rtc_stats_cb on_stats;
     llfc_rtc_error_cb on_error;
+    llfc_rtc_video_cb on_video;   // 可为 NULL（纯语音通话）
 } llfc_rtc_callbacks;
 
 // 版本/自检

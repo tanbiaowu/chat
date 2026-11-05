@@ -16,17 +16,22 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <objbase.h>
 #endif
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <iostream>   // abseil 的 str_format 需要完整的 ostream 定义
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "api/audio/audio_mixer.h"
@@ -45,9 +50,23 @@
 #include "api/set_local_description_observer_interface.h"
 #include "api/set_remote_description_observer_interface.h"
 #include "api/transport/bitrate_settings.h"
+#include "api/video/adapted_video_track_source.h"
+#include "api/video/i420_buffer.h"
+#include "api/video/video_frame.h"
+#include "api/video/video_sink_interface.h"
+#include "api/video_codecs/builtin_video_decoder_factory.h"
+#include "api/video_codecs/builtin_video_encoder_factory.h"
+#include "api/video_codecs/video_decoder_factory.h"
+#include "api/video_codecs/video_encoder_factory.h"
+#include "media/base/media_engine.h"
 #include "modules/audio_device/include/audio_device.h"
 #include "modules/audio_mixer/audio_mixer_impl.h"
+#include "modules/video_capture/video_capture.h"
+#include "modules/video_capture/video_capture_factory.h"
 #include "rtc_base/thread.h"
+#include "api/stats/rtc_stats_collector_callback.h"
+#include "api/stats/rtcstats_objects.h"
+#include "api/stats/rtc_stats_report.h"
 
 namespace {
 
@@ -85,6 +104,8 @@ struct Runtime {
     std::unique_ptr<webrtc::Thread> signaling;
     scoped_refptr<webrtc::AudioDeviceModule> adm;
     scoped_refptr<webrtc::AudioProcessing> apm;
+    std::unique_ptr<webrtc::VideoEncoderFactory> ve_factory;
+    std::unique_ptr<webrtc::VideoDecoderFactory> vd_factory;
     scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory;
     bool ok = false;
     std::string error;
@@ -132,12 +153,14 @@ struct Runtime {
         }
 
         scoped_refptr<webrtc::AudioMixer> mixer = webrtc::AudioMixerImpl::Create();
+        // 视频：内置 H264 / VP8 / VP9 / AV1 编解码，摄像头采集在 Core 里按需启动
+        auto ve = webrtc::CreateBuiltinVideoEncoderFactory();
+        auto vd = webrtc::CreateBuiltinVideoDecoderFactory();
         factory = webrtc::CreatePeerConnectionFactory(
             network.get(), signaling.get(), adm,
             webrtc::CreateBuiltinAudioEncoderFactory(),
             webrtc::CreateBuiltinAudioDecoderFactory(),
-            /*video_encoder_factory*/ nullptr,
-            /*video_decoder_factory*/ nullptr,
+            std::move(ve), std::move(vd),
             mixer, apm);
         if (!factory) {
             error = "create PeerConnectionFactory failed";
@@ -150,9 +173,19 @@ struct Runtime {
 Runtime& Rt() {
     // 进程级单例：故意不析构。libwebrtc 的线程/ADM 在 CRT 退出阶段销毁容易互相等待，
     // 而 DLL 的生命周期本来就等于宿主进程，交给系统回收更稳（客户端退出不会卡住）。
+    //
+    // 关键：Runtime::Init() 必须在一个 MTA 线程上跑，不能在 Qt 主线程（STA）上跑——
+    // 否则 ADM 内部的 ScopedCOMInitializer(STA) 会和 Qt 的 STA 冲突，或者
+    // WebRTC 工作线程的 MTA 和 ADM 的 STA 冲突，直接 CHECK abort。
     static Runtime* rt = []() {
         Runtime* r = new Runtime();
-        r->Init();
+        std::thread init_thread([r]() {
+#ifdef _WIN32
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED | COINIT_DISABLE_OLE1DDE);
+#endif
+            r->Init();
+        });
+        init_thread.join();
         return r;
     }();
     return *rt;
@@ -175,6 +208,90 @@ void OnSignaling(F&& fn) {
 
 } // namespace
 
+// ---------------------------------------------------------------- 视频
+
+namespace {
+
+// I420 -> RGBA8888。自己算而不是外链 libyuv，避免依赖 webrtc.lib 里可能被裁掉的导出符号。
+// 整数近似取自 libyuv 的 BT.601 系数（U/V 已减 128）。
+void I420ToRgba(const uint8_t* y, int y_stride,
+                const uint8_t* u, int u_stride,
+                const uint8_t* v, int v_stride,
+                int width, int height,
+                uint8_t* dst, int dst_stride) {
+    for (int row = 0; row < height; ++row) {
+        const uint8_t* py = y + static_cast<size_t>(row) * y_stride;
+        const uint8_t* pu = u + static_cast<size_t>(row >> 1) * u_stride;
+        const uint8_t* pv = v + static_cast<size_t>(row >> 1) * v_stride;
+        uint8_t* p = dst + static_cast<size_t>(row) * dst_stride;
+        for (int col = 0; col < width; ++col) {
+            const int Y = py[col];
+            const int U = pu[col >> 1] - 128;
+            const int V = pv[col >> 1] - 128;
+            int r = Y + ((1436 * V) >> 10);
+            int g = Y - ((352 * U + 731 * V) >> 10);
+            int b = Y + ((1809 * U) >> 10);
+            p[0] = static_cast<uint8_t>(r < 0 ? 0 : (r > 255 ? 255 : r));
+            p[1] = static_cast<uint8_t>(g < 0 ? 0 : (g > 255 ? 255 : g));
+            p[2] = static_cast<uint8_t>(b < 0 ? 0 : (b > 255 ? 255 : b));
+            p[3] = 255;
+            p += 4;
+        }
+    }
+}
+
+// 摄像头采集源：把 VideoCaptureModule 的帧同时喂给编码轨和本地预览
+// Notifier<T> 不实现 AddRef/Release（接口里是纯虚），这里自己带一个原子计数。
+class CameraSource : public webrtc::AdaptedVideoTrackSource {
+ public:
+    // VideoTrackSourceInterface
+    SourceState state() const override { return kLive; }
+    bool remote() const override { return false; }
+    bool is_screencast() const override { return false; }
+    std::optional<bool> needs_denoising() const override { return std::nullopt; }
+
+    // RefCountInterface
+    void AddRef() const override { refs_.fetch_add(1, std::memory_order_relaxed); }
+    webrtc::RefCountReleaseStatus Release() const override {
+        if (refs_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            delete this;
+            return webrtc::RefCountReleaseStatus::kDroppedLastRef;
+        }
+        return webrtc::RefCountReleaseStatus::kOtherRefsRemained;
+    }
+
+    // 由采集 sink 调用，转成 Adapted 的适配 + 分发逻辑
+    void PushFrame(const webrtc::VideoFrame& frame) {
+        AdaptedVideoTrackSource::OnFrame(frame);
+    }
+
+ private:
+    ~CameraSource() override = default;
+    mutable std::atomic<int> refs_{0};
+};
+
+// 采集回调：webrtc 的 VideoSinkInterface（和 AdaptedVideoTrackSource::OnFrame 同名但不同类，
+// 分开实现可以避免名字冲突）
+struct CaptureSink : public webrtc::VideoSinkInterface<webrtc::VideoFrame> {
+    webrtc::scoped_refptr<CameraSource> source;
+    std::function<void(const webrtc::VideoFrame&)> local_cb;
+
+    void OnFrame(const webrtc::VideoFrame& frame) override {
+        if (source) source->PushFrame(frame);
+        if (local_cb) local_cb(frame);
+    }
+};
+
+// 远端解码后的画面
+struct RemoteSink : public webrtc::VideoSinkInterface<webrtc::VideoFrame> {
+    std::function<void(const webrtc::VideoFrame&)> cb;
+    void OnFrame(const webrtc::VideoFrame& frame) override {
+        if (cb) cb(frame);
+    }
+};
+
+} // namespace
+
 // ---------------------------------------------------------------- Core
 
 struct Core : public webrtc::PeerConnectionObserver, public webrtc::RefCountInterface {
@@ -186,8 +303,22 @@ struct Core : public webrtc::PeerConnectionObserver, public webrtc::RefCountInte
     scoped_refptr<webrtc::AudioTrackInterface> track;
     webrtc::PeerConnectionInterface::RTCConfiguration cfg;
 
+    // 视频：摄像头源 + 发送轨 + 远端渲染 sink
+    scoped_refptr<CameraSource> camera;
+    std::shared_ptr<CaptureSink> capture_sink;
+    scoped_refptr<webrtc::VideoTrackInterface> video_track;
+    std::shared_ptr<RemoteSink> remote_sink;
+    scoped_refptr<webrtc::VideoCaptureModule> video_capture;
+    std::string camera_id;              // 空 = 第一台
+    std::atomic<int64_t> last_local_ms{0};
+    std::atomic<int64_t> last_remote_ms{0};
+    std::atomic<int> video_width{0};
+    std::atomic<int> video_height{0};
+    std::vector<uint8_t> rgba_buf;
+
     bool started = false;
     bool video = false;
+    bool video_added = false;
     bool muted = false;
     int max_bitrate_kbps = 0;
 
@@ -208,17 +339,146 @@ struct Core : public webrtc::PeerConnectionObserver, public webrtc::RefCountInte
         if (cbs.on_state) cbs.on_state(user, state);
     }
     void EmitError(int code, const std::string& msg) {
+        char buf[256];
+        std::snprintf(buf, sizeof(buf), "ERROR code=%d msg=%s", code, msg.c_str());
+        EmitLog(3, buf);   // 错误也写日志，方便排查
         if (cbs.on_error) cbs.on_error(user, code, msg.c_str());
     }
     void EmitLog(int level, const std::string& msg) {
         if (cbs.on_log) cbs.on_log(level, msg.c_str());
     }
     void EmitSdp(const std::string& type, const std::string& sdp) {
+        char buf[128];
+        std::snprintf(buf, sizeof(buf), "local sdp: type=%s bytes=%zu",
+                      type.c_str(), sdp.size());
+        EmitLog(1, buf);
         if (cbs.on_local_sdp) cbs.on_local_sdp(user, type.c_str(), sdp.c_str());
     }
 
+    // 一帧视频 -> RGBA -> 上层回调。25fps 节流：跨线程投递到 Qt 很贵，
+    // 高于 25fps 人手分辨不出来，但事件队列会被打爆。
+    void EmitVideo(const webrtc::VideoFrame& frame, bool is_local) {
+        if (!cbs.on_video) return;
+        auto& slot = is_local ? last_local_ms : last_remote_ms;
+        const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch())
+                                .count();
+        const int64_t prev = slot.load(std::memory_order_relaxed);
+        if (now - prev < 40) return;
+        slot.store(now, std::memory_order_relaxed);
+
+        scoped_refptr<webrtc::VideoFrameBuffer> buf = frame.video_frame_buffer();
+        if (!buf) return;
+        scoped_refptr<webrtc::I420BufferInterface> i420 = buf->ToI420();
+        if (!i420) return;
+        const int w = i420->width();
+        const int h = i420->height();
+        if (w <= 0 || h <= 0) return;
+
+        rgba_buf.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4u);
+        I420ToRgba(i420->DataY(), i420->StrideY(), i420->DataU(), i420->StrideU(),
+                   i420->DataV(), i420->StrideV(), w, h, rgba_buf.data(), w * 4);
+        video_width.store(w, std::memory_order_relaxed);
+        video_height.store(h, std::memory_order_relaxed);
+        cbs.on_video(user, rgba_buf.data(), w, h, w * 4, is_local ? 1 : 0);
+    }
+
+    // 启动摄像头采集（必须在信令线程里调）。成功返回 true。
+    bool StartCamera(std::string* err) {
+        Runtime& rt = Rt();
+        if (!rt.factory) {
+            *err = "factory not ready";
+            return false;
+        }
+        if (!camera) {
+            camera = scoped_refptr<CameraSource>(new CameraSource());
+        }
+        if (!video_track) {
+            video_track = rt.factory->CreateVideoTrack(camera, "llfc-video");
+            if (!video_track) {
+                *err = "create video track failed";
+                return false;
+            }
+        }
+        if (video_capture) return true;   // 已经在采集
+
+        // 找设备：camera_id 为空就取第一台
+        std::string dev_id;
+        std::string dev_name;
+        {
+            std::unique_ptr<webrtc::VideoCaptureModule::DeviceInfo> info(
+                webrtc::VideoCaptureFactory::CreateDeviceInfo());
+            if (!info) {
+                *err = "create capture device info failed";
+                return false;
+            }
+            const uint32_t n = info->NumberOfDevices();
+            if (n == 0) {
+                *err = "no camera device found";
+                return false;
+            }
+            bool found = false;
+            for (uint32_t i = 0; i < n; ++i) {
+                char name[webrtc::kVideoCaptureDeviceNameLength] = {0};
+                char id[webrtc::kVideoCaptureUniqueNameLength] = {0};
+                if (info->GetDeviceName(i, name, sizeof(name), id, sizeof(id)) != 0) {
+                    continue;
+                }
+                if (camera_id.empty() || camera_id == id) {
+                    dev_id = id;
+                    dev_name = name;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                *err = "camera id not found: " + camera_id;
+                return false;
+            }
+        }
+
+        video_capture = webrtc::VideoCaptureFactory::Create(dev_id.c_str());
+        if (!video_capture) {
+            *err = "open camera failed: " + dev_name;
+            return false;
+        }
+
+        if (!capture_sink) {
+            capture_sink = std::make_shared<CaptureSink>();
+            capture_sink->source = camera;
+        }
+        scoped_refptr<Core> keep(this);
+        capture_sink->local_cb = [keep](const webrtc::VideoFrame& f) {
+            keep->EmitVideo(f, true);
+        };
+        video_capture->RegisterCaptureDataCallback(capture_sink.get());
+
+        webrtc::VideoCaptureCapability cap;
+        cap.width = 640;
+        cap.height = 480;
+        cap.maxFPS = 30;
+        cap.videoType = webrtc::VideoType::kI420;
+        const int32_t rc = video_capture->StartCapture(cap);
+        if (rc != 0) {
+            *err = "StartCapture failed rc=" + std::to_string(rc);
+            video_capture->DeRegisterCaptureDataCallback();
+            video_capture = nullptr;
+            return false;
+        }
+        EmitLog(1, "camera started: " + dev_name + " 640x480@30");
+        return true;
+    }
+
+    void StopCamera() {
+        if (video_capture) {
+            video_capture->StopCapture();
+            video_capture->DeRegisterCaptureDataCallback();
+            video_capture = nullptr;
+            EmitLog(1, "camera stopped");
+        }
+    }
+
     // ---- PeerConnectionObserver ----
-    void OnSignalingChange(webrtc::PeerConnectionInterface::SignalingState) override {}
     void OnDataChannel(scoped_refptr<webrtc::DataChannelInterface>) override {}
     void OnIceGatheringChange(webrtc::PeerConnectionInterface::IceGatheringState s) override {
         // 0=new 1=gathering 2=complete；联调时报“只有 tcp 候选”时先看这一行
@@ -234,9 +494,50 @@ struct Core : public webrtc::PeerConnectionObserver, public webrtc::RefCountInte
     }
     void OnIceConnectionChange(webrtc::PeerConnectionInterface::IceConnectionState s) override {
         using S = webrtc::PeerConnectionInterface::IceConnectionState;
+        EmitLog(1, std::string("ice connection state: ") + std::to_string(static_cast<int>(s)));
         if (s == S::kIceConnectionConnected || s == S::kIceConnectionCompleted) EmitState(2);
         else if (s == S::kIceConnectionFailed) EmitState(3);
     }
+    void OnSignalingChange(webrtc::PeerConnectionInterface::SignalingState s) override {
+        EmitLog(1, std::string("signaling state: ") + std::to_string(static_cast<int>(s)));
+    }
+    void OnTrack(scoped_refptr<webrtc::RtpTransceiverInterface> transceiver) override {
+        if (!transceiver) return;
+        const std::string mid = transceiver->mid() ? *transceiver->mid() : std::string("(none)");
+        if (transceiver->media_type() != webrtc::MediaType::VIDEO) {
+            EmitLog(1, "OnTrack remote audio, mid=" + mid);
+            return;
+        }
+        scoped_refptr<webrtc::MediaStreamTrackInterface> mt = transceiver->receiver()->track();
+        if (!mt || mt->kind() != webrtc::MediaStreamTrackInterface::kVideoKind) {
+            EmitLog(2, "OnTrack video but track missing, mid=" + mid);
+            return;
+        }
+        scoped_refptr<webrtc::VideoTrackInterface> vt(
+            static_cast<webrtc::VideoTrackInterface*>(mt.get()));
+        if (!remote_sink) {
+            remote_sink = std::make_shared<RemoteSink>();
+        }
+        scoped_refptr<Core> keep(this);
+        remote_sink->cb = [keep](const webrtc::VideoFrame& f) {
+            keep->EmitVideo(f, false);
+        };
+        vt->AddOrUpdateSink(remote_sink.get(), webrtc::VideoSinkWants());
+        EmitLog(1, "OnTrack remote video, mid=" + mid);
+    }
+
+    // 每 2 秒抓一次真实收发字节数，直接回答“有没有音频数据”
+    void StartStatsPoll();
+    void StopStatsPoll();
+    std::thread stats_thread;
+    std::atomic<bool> stats_stop{false};
+
+    // 被叫端：start 是异步的，offer 可能在 pc 创建好之前就到了。
+    // 把 remote SDP 暂存，等 pc 就绪后自动应用。
+    std::mutex pending_mu;
+    std::string pending_remote_type;
+    std::string pending_remote_sdp;
+    bool has_pending_remote = false;
 };
 
 namespace {
@@ -325,6 +626,76 @@ void SetRemoteCb::OnSetRemoteDescriptionComplete(webrtc::RTCError error) {
     c->pc->CreateAnswer(obs.get(), webrtc::PeerConnectionInterface::RTCOfferAnswerOptions());
 }
 
+// 统计回调：把收发字节数/音量电平打成一行日志
+struct StatsDump : public webrtc::RTCStatsCollectorCallback {
+    Core* core = nullptr;
+    mutable std::atomic<int> refs{0};
+    void AddRef() const override { refs.fetch_add(1, std::memory_order_relaxed); }
+    webrtc::RefCountReleaseStatus Release() const override {
+        if (refs.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            delete this;
+            return webrtc::RefCountReleaseStatus::kDroppedLastRef;
+        }
+        return webrtc::RefCountReleaseStatus::kOtherRefsRemained;
+    }
+    void OnStatsDelivered(
+        const scoped_refptr<const webrtc::RTCStatsReport>& report) override {
+        if (!report || !core) return;
+        uint64_t sent = 0, recv = 0;
+        double mic = -1.0, remote = -1.0;
+        for (const webrtc::RTCOutboundRtpStreamStats* s :
+             report->GetStatsOfType<webrtc::RTCOutboundRtpStreamStats>()) {
+            if (s->bytes_sent) sent += *s->bytes_sent;
+        }
+        for (const webrtc::RTCInboundRtpStreamStats* s :
+             report->GetStatsOfType<webrtc::RTCInboundRtpStreamStats>()) {
+            if (s->bytes_received) recv += *s->bytes_received;
+            if (s->audio_level) remote = *s->audio_level;
+        }
+        for (const webrtc::RTCAudioSourceStats* s :
+             report->GetStatsOfType<webrtc::RTCAudioSourceStats>()) {
+            if (s->audio_level) mic = *s->audio_level;
+        }
+        char buf[256];
+        std::snprintf(buf, sizeof(buf),
+                      "stats: send_bytes=%llu recv_bytes=%llu mic_level=%.2f remote_level=%.2f",
+                      (unsigned long long)sent, (unsigned long long)recv, mic, remote);
+        core->EmitLog(1, buf);
+    }
+};
+
+} // namespace
+
+void Core::StartStatsPoll() {
+    stats_stop = false;
+    stats_thread = std::thread([this]() {
+        while (!stats_stop) {
+            for (int i = 0; i < 20 && !stats_stop; ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+            if (stats_stop) break;
+            OnSignaling([this]() {
+                if (!pc) return;
+                scoped_refptr<StatsDump> d(new StatsDump());
+                d->core = this;
+                pc->GetStats(d.get());
+            });
+        }
+    });
+}
+
+void Core::StopStatsPoll() {
+    stats_stop = true;
+    // 注意：不能在这里 join——统计线程正阻塞在信令线程的 BlockingCall 里，
+    // 而 StopStatsPoll 本身就跑在信令线程上，join 必然自死锁。detach 即可，
+    // 循环每 100ms 检查一次 stats_stop，GetStats 很快就会退出。
+    if (stats_thread.joinable()) {
+        stats_thread.detach();
+    }
+}
+
+// ---------------------------------------------------------------- C ABI
+
 std::string JsonEscape(const char* s) {
     std::string out;
     if (!s) return out;
@@ -347,8 +718,6 @@ std::string JsonEscape(const char* s) {
     }
     return out;
 }
-
-} // namespace
 
 // ---------------------------------------------------------------- C ABI
 
@@ -438,12 +807,65 @@ int llfc_rtc_start(llfc_rtc* h, int video, int max_bitrate_kbps) {
             core->pc = nullptr;
             return;
         }
+
+        // 视频：只有发起/接受视频通话时才挂视频轨。摄像头打不开不致命，
+        // 退化成单向（本端不发画面），但通话本身还能继续。
+        if (core->video) {
+            std::string cam_err;
+            if (core->StartCamera(&cam_err)) {
+                auto vadd = core->pc->AddTrack(core->video_track, {"llfc-stream"});
+                if (!vadd.ok()) {
+                    core->EmitLog(2, std::string("add video track failed: ") + vadd.error().message());
+                    core->StopCamera();
+                } else {
+                    core->video_added = true;
+                    core->EmitLog(1, "video track added");
+                }
+            } else {
+                core->EmitLog(2, "camera unavailable: " + cam_err + " (audio-only)");
+            }
+        }
+
         if (core->max_bitrate_kbps > 0) {
             webrtc::BitrateSettings bs;
             bs.max_bitrate_bps = core->max_bitrate_kbps * 1000;
             core->pc->SetBitrate(bs);
         }
         core->started = true;
+
+        // 落盘诊断：录音/播放设备初始化状态（rt 在函数开头已经取过）
+        char adm_buf[160];
+        std::snprintf(adm_buf, sizeof(adm_buf),
+                      "adm: rec_init=%d play_init=%d mic=%d speaker=%d",
+                      rt.adm ? rt.adm->RecordingIsInitialized() : -1,
+                      rt.adm ? rt.adm->PlayoutIsInitialized() : -1,
+                      rt.adm ? rt.adm->MicrophoneIsInitialized() : -1,
+                      rt.adm ? rt.adm->SpeakerIsInitialized() : -1);
+        core->EmitLog(1, adm_buf);
+
+        // 如果在 pc 创建之前就收到了 remote SDP（被叫端异步 start 竞态），现在补上
+        {
+            std::lock_guard<std::mutex> lk(core->pending_mu);
+            if (core->has_pending_remote) {
+                core->EmitLog(1, "applying queued remote sdp");
+                webrtc::SdpParseError perr;
+                webrtc::SdpType stype = core->pending_remote_type == "offer"
+                    ? webrtc::SdpType::kOffer : webrtc::SdpType::kAnswer;
+                auto desc = webrtc::CreateSessionDescription(
+                    stype, core->pending_remote_sdp, &perr);
+                if (desc) {
+                    scoped_refptr<SetRemoteCb> obs(new SetRemoteCb());
+                    obs->core = core;
+                    obs->remote_is_offer = (core->pending_remote_type == "offer");
+                    core->pc->SetRemoteDescription(std::move(desc), obs);
+                } else {
+                    core->EmitError(2007, std::string("queued sdp parse failed: ") + perr.description);
+                }
+                core->has_pending_remote = false;
+            }
+        }
+
+        core->StartStatsPoll();
         core->EmitState(1);
     });
 
@@ -484,9 +906,16 @@ void llfc_rtc_set_remote_sdp(llfc_rtc* h, const char* type, const char* sdp) {
 
     scoped_refptr<Core> keep(core);
     const bool is_offer = (*sdp_type == webrtc::SdpType::kOffer);
-    OnSignaling([core, keep, desc = std::move(desc), is_offer]() mutable {
+    std::string type_str = is_offer ? "offer" : "answer";
+    OnSignaling([core, keep, desc = std::move(desc), is_offer,
+                 sdp_str = std::string(sdp), type_str]() mutable {
         if (!core->pc) {
-            core->EmitError(2007, "set_remote_sdp: PeerConnection not created");
+            // pc 还没创建好（start 是异步的），把 remote SDP 暂存，等 pc 好了再应用
+            std::lock_guard<std::mutex> lk(core->pending_mu);
+            core->pending_remote_type = type_str;
+            core->pending_remote_sdp = sdp_str;
+            core->has_pending_remote = true;
+            core->EmitLog(1, "remote sdp queued, waiting for pc");
             return;
         }
         scoped_refptr<SetRemoteCb> obs(new SetRemoteCb());
@@ -529,10 +958,33 @@ void llfc_rtc_set_mute(llfc_rtc* h, int mute) {
 }
 
 void llfc_rtc_set_camera(llfc_rtc* h, int on) {
-    // P1 只有音频：开关摄像头是显式空操作，P2 再落地视频轨
     Core* core = reinterpret_cast<Core*>(h);
     if (!core) return;
-    if (on && !core->video) core->EmitLog(2, "set_camera ignored: audio-only call");
+    if (!core->video) {
+        if (on) core->EmitLog(2, "set_camera ignored: audio-only call");
+        return;
+    }
+    scoped_refptr<Core> keep(core);
+    OnSignaling([core, keep, on]() {
+        if (on) {
+            std::string err;
+            if (core->StartCamera(&err)) {
+                if (core->video_track) {
+                    core->video_track->set_enabled(true);
+                    if (core->pc && !core->video_added) {
+                        core->pc->AddTrack(core->video_track, {"llfc-stream"});
+                        core->video_added = true;
+                    }
+                }
+            } else {
+                core->EmitLog(2, "set_camera on failed: " + err);
+            }
+        } else {
+            if (core->video_track) core->video_track->set_enabled(false);
+            core->StopCamera();
+        }
+        core->EmitLog(1, on ? "camera on" : "camera off");
+    });
 }
 
 void llfc_rtc_stop(llfc_rtc* h) {
@@ -545,11 +997,18 @@ void llfc_rtc_stop(llfc_rtc* h) {
     }
     scoped_refptr<Core> keep(core);
     OnSignaling([core, keep]() {
+        core->StopStatsPoll();
+        core->StopCamera();
+        if (core->remote_sink) {
+            // 远端 track 由 pc 持有，这里随 pc Close 一起失效
+            core->remote_sink.reset();
+        }
         if (core->pc) {
             core->pc->Close();
             core->pc = nullptr;
         }
         core->track = nullptr;
+        core->video_track = nullptr;
     });
     core->EmitState(4);
 }
@@ -594,6 +1053,23 @@ const char* llfc_rtc_devices_json(llfc_rtc* h) {
         out += "{\"id\":\"" + JsonEscape(guid) + "\",\"name\":\"" + JsonEscape(name) +
                "\",\"kind\":\"audio_out\"}";
     }
+
+    // 摄像头
+    std::unique_ptr<webrtc::VideoCaptureModule::DeviceInfo> cam_info(
+        webrtc::VideoCaptureFactory::CreateDeviceInfo());
+    if (cam_info) {
+        const uint32_t n = cam_info->NumberOfDevices();
+        for (uint32_t i = 0; i < n; ++i) {
+            char name[webrtc::kVideoCaptureDeviceNameLength] = {0};
+            char id[webrtc::kVideoCaptureUniqueNameLength] = {0};
+            if (cam_info->GetDeviceName(i, name, sizeof(name), id, sizeof(id)) != 0) continue;
+            if (!first) out += ",";
+            first = false;
+            out += "{\"id\":\"" + JsonEscape(id) + "\",\"name\":\"" + JsonEscape(name) +
+                   "\",\"kind\":\"video\"}";
+        }
+    }
+
     out += "]";
     core->devices_json = out;
     return core->devices_json.c_str();

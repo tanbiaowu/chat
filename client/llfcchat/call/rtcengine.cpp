@@ -3,6 +3,7 @@
 #include "rtcbridge.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
@@ -15,8 +16,27 @@
 #include <QStringList>
 
 #include <cstring>
+#include <QFile>
+#include <QTextStream>
 
 namespace {
+
+// RTC 诊断日志同时写文件：Release 图形程序没有控制台，qDebug 看不到。
+// 文件就在 exe 同目录 rtc.log，出问题直接发这个文件。
+void LogToFile(const QString& line)
+{
+    static QFile f(QCoreApplication::applicationDirPath() + QStringLiteral("/rtc.log"));
+    static QTextStream ts(&f);
+    static bool opened = false;
+    if (!opened) {
+        f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
+        opened = true;
+    }
+    if (!f.isOpen()) return;
+    ts << QDateTime::currentDateTime().toString(QStringLiteral("hh:mm:ss.zzz"))
+       << ' ' << line << '\n';
+    ts.flush();
+}
 
 // llfcrtc.dll 导出的函数表
 struct BridgeApi {
@@ -139,6 +159,8 @@ namespace {
 
 void OnLog(int level, const char* msg)
 {
+    const QString m = QString::fromUtf8(msg ? msg : "");
+    LogToFile(QStringLiteral("[%1] %2").arg(level).arg(m));
     switch (level) {
     case 3: qWarning().noquote() << "[rtc]" << msg; break;
     case 2: qInfo().noquote() << "[rtc]" << msg; break;
@@ -212,6 +234,33 @@ void CbError(void* user, int code, const char* msg)
     }, Qt::QueuedConnection);
 }
 
+// 视频帧：回调里立刻从 RGBA 指针拷成 QImage（DLL 的缓冲区下一帧就被复用），
+// 再投递到主线程。每秒最多 25 帧，单帧 < 1.2MB，拷一次成本可以接受。
+void CbVideo(void* user, const uint8_t* rgba, int width, int height, int stride, int is_local)
+{
+    auto* self = static_cast<RtcEngineBridge*>(user);
+    if (!rgba || width <= 0 || height <= 0) {
+        return;
+    }
+    const int row_bytes = width * 4;
+    QImage img(width, height, QImage::Format_RGBA8888);
+    if (img.isNull()) {
+        return;
+    }
+    if (stride == row_bytes) {
+        std::memcpy(img.bits(), rgba, static_cast<size_t>(row_bytes) * height);
+    } else {
+        for (int y = 0; y < height; ++y) {
+            std::memcpy(img.scanLine(y), rgba + static_cast<size_t>(y) * stride, row_bytes);
+        }
+    }
+    QMetaObject::invokeMethod(self, [self, img, is_local]() {
+        if (self->on_video_frame) {
+            self->on_video_frame(img, is_local != 0);
+        }
+    }, Qt::QueuedConnection);
+}
+
 } // namespace
 
 RtcEngineBridge::RtcEngineBridge(QObject* parent)
@@ -233,6 +282,7 @@ RtcEngineBridge::RtcEngineBridge(QObject* parent)
     cbs.on_state = &CbState;
     cbs.on_stats = &CbStats;
     cbs.on_error = &CbError;
+    cbs.on_video = &CbVideo;
 
     d->rtc = g_api.create(this, &cbs);
     if (!d->rtc) {

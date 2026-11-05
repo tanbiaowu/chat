@@ -59,5 +59,13 @@
         <file>res/unread.png</file>
         <file>call/ring.wav</file>
         <file>call/connected.wav</file>
+        <file>res/mute_on.png</file>
+        <file>res/mute_off.png</file>
+        <file>res/speaker_on.png</file>
+        <file>res/speaker_off.png</file>
+        <file>res/hangup.png</file>
+        <file>res/accept.png</file>
+        <file>res/camera_on.png</file>
+        <file>res/camera_off.png</file>
     </qresource>
 </RCC>
