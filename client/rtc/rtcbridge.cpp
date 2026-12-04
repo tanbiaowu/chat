@@ -300,7 +300,9 @@ struct Core : public webrtc::PeerConnectionObserver, public webrtc::RefCountInte
     std::mutex mu;
 
     scoped_refptr<webrtc::PeerConnectionInterface> pc;
-    scoped_refptr<webrtc::AudioTrackInterface> track;
+    scoped_refptr<webrtc::AudioTrackInterface> track;  // 本地麦克风
+    scoped_refptr<webrtc::AudioTrackInterface> remote_audio_track;  // 远端对端音频
+    bool speaker_muted = false;  // 扬声器是否静音
     webrtc::PeerConnectionInterface::RTCConfiguration cfg;
 
     // 视频：摄像头源 + 发送轨 + 远端渲染 sink
@@ -506,6 +508,16 @@ struct Core : public webrtc::PeerConnectionObserver, public webrtc::RefCountInte
         const std::string mid = transceiver->mid() ? *transceiver->mid() : std::string("(none)");
         if (transceiver->media_type() != webrtc::MediaType::VIDEO) {
             EmitLog(1, "OnTrack remote audio, mid=" + mid);
+            // 保存远端音频轨道，用于扬声器静音控制
+            scoped_refptr<webrtc::MediaStreamTrackInterface> mt = transceiver->receiver()->track();
+            if (mt && mt->kind() == webrtc::MediaStreamTrackInterface::kAudioKind) {
+                remote_audio_track = scoped_refptr<webrtc::AudioTrackInterface>(
+                    static_cast<webrtc::AudioTrackInterface*>(mt.get()));
+                // 应用当前的扬声器静音状态
+                if (remote_audio_track) {
+                    remote_audio_track->set_enabled(!speaker_muted);
+                }
+            }
             return;
         }
         scoped_refptr<webrtc::MediaStreamTrackInterface> mt = transceiver->receiver()->track();
@@ -954,6 +966,18 @@ void llfc_rtc_set_mute(llfc_rtc* h, int mute) {
     scoped_refptr<Core> keep(core);
     OnSignaling([core, keep]() {
         if (core->track) core->track->set_enabled(!core->muted);
+    });
+}
+
+void llfc_rtc_set_speaker_mute(llfc_rtc* h, int mute) {
+    Core* core = reinterpret_cast<Core*>(h);
+    if (!core) return;
+    core->speaker_muted = (mute != 0);
+    scoped_refptr<Core> keep(core);
+    OnSignaling([core, keep]() {
+        if (core->remote_audio_track) {
+            core->remote_audio_track->set_enabled(!core->speaker_muted);
+        }
     });
 }
 

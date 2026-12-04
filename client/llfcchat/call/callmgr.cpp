@@ -130,8 +130,9 @@ void CallMgr::StartMedia(const QJsonArray& ice_servers)
     }
 
     const CallMediaMode mode = (_mode == 2) ? CallMediaMode::Video : CallMediaMode::Audio;
-    // P1 只有音频：语音通话给 64kbps 上限，够 opus 单声道用
-    const bool ok = _rtc->Start(mode, 64, servers);
+    // 语音：64kbps 够 opus 单声道用；视频：500kbps 保证流畅
+    const int bitrate = (_mode == 2) ? 500 : 64;
+    const bool ok = _rtc->Start(mode, bitrate, servers);
     _rtc_started = ok;
     if (!ok) {
         qWarning() << "rtc start failed";
@@ -438,6 +439,11 @@ void CallMgr::ShowDialog(const QString& name, bool incoming)
         connect(_dialog, &CallDialog::sig_mute_toggled, this, [this](bool muted) {
             if (_rtc) {
                 _rtc->SetMute(muted);
+            }
+        });
+        connect(_dialog, &CallDialog::sig_speaker_toggled, this, [this](bool muted) {
+            if (_rtc) {
+                _rtc->SetSpeakerMute(muted);
             }
         });
     }

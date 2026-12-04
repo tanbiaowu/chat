@@ -69,6 +69,7 @@ LLFC_RTC_API void llfc_rtc_create_offer(llfc_rtc* rtc);
 LLFC_RTC_API void llfc_rtc_set_remote_sdp(llfc_rtc* rtc, const char* type, const char* sdp);
 LLFC_RTC_API void llfc_rtc_add_ice(llfc_rtc* rtc, const char* sdp_mid, int sdp_mline_index, const char* candidate);
 LLFC_RTC_API void llfc_rtc_set_mute(llfc_rtc* rtc, int mute);
+LLFC_RTC_API void llfc_rtc_set_speaker_mute(llfc_rtc* rtc, int mute);
 LLFC_RTC_API void llfc_rtc_set_camera(llfc_rtc* rtc, int on);
 LLFC_RTC_API void llfc_rtc_stop(llfc_rtc* rtc);
 

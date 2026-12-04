@@ -49,6 +49,7 @@ struct BridgeApi {
     void (*set_remote_sdp)(llfc_rtc*, const char*, const char*) = nullptr;
     void (*add_ice)(llfc_rtc*, const char*, int, const char*) = nullptr;
     void (*set_mute)(llfc_rtc*, int) = nullptr;
+    void (*set_speaker_mute)(llfc_rtc*, int) = nullptr;
     void (*set_camera)(llfc_rtc*, int) = nullptr;
     void (*stop)(llfc_rtc*) = nullptr;
     int (*add_ice_server)(llfc_rtc*, const char*, const char*, const char*) = nullptr;
@@ -105,6 +106,7 @@ bool LoadBridge()
         g_api.set_remote_sdp= reinterpret_cast<void (*)(llfc_rtc*, const char*, const char*)>(resolve("llfc_rtc_set_remote_sdp"));
         g_api.add_ice       = reinterpret_cast<void (*)(llfc_rtc*, const char*, int, const char*)>(resolve("llfc_rtc_add_ice"));
         g_api.set_mute      = reinterpret_cast<void (*)(llfc_rtc*, int)>(resolve("llfc_rtc_set_mute"));
+        g_api.set_speaker_mute = reinterpret_cast<void (*)(llfc_rtc*, int)>(resolve("llfc_rtc_set_speaker_mute"));
         g_api.set_camera    = reinterpret_cast<void (*)(llfc_rtc*, int)>(resolve("llfc_rtc_set_camera"));
         g_api.stop          = reinterpret_cast<void (*)(llfc_rtc*)>(resolve("llfc_rtc_stop"));
         g_api.add_ice_server= reinterpret_cast<int (*)(llfc_rtc*, const char*, const char*, const char*)>(resolve("llfc_rtc_add_ice_server"));
@@ -351,6 +353,13 @@ void RtcEngineBridge::SetMute(bool mute)
 {
     if (d->rtc) {
         g_api.set_mute(d->rtc, mute ? 1 : 0);
+    }
+}
+
+void RtcEngineBridge::SetSpeakerMute(bool mute)
+{
+    if (d->rtc && g_api.set_speaker_mute) {
+        g_api.set_speaker_mute(d->rtc, mute ? 1 : 0);
     }
 }
 

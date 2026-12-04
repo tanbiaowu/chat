@@ -28,6 +28,7 @@ public:
     void SetRemoteSdp(const QString& type, const QString& sdp) override;
     void AddIceCandidate(const RtcIceCandidate& c) override;
     void SetMute(bool mute) override;
+    void SetSpeakerMute(bool mute) override;
     void SetCameraEnabled(bool on) override;
     void Stop() override;
 

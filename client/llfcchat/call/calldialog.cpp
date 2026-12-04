@@ -354,6 +354,7 @@ void CallDialog::SetupUi()
         if (_speaker_text) {
             _speaker_text->setText(_speaker_on ? QStringLiteral("扬声器已开") : QStringLiteral("扬声器已关"));
         }
+        emit sig_speaker_toggled(!_speaker_on);
     });
 
     // 摄像头开关

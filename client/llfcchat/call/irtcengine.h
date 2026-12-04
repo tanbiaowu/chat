@@ -79,6 +79,7 @@ public:
     virtual void AddIceCandidate(const RtcIceCandidate& c) = 0;
 
     virtual void SetMute(bool mute) = 0;
+    virtual void SetSpeakerMute(bool mute) = 0;
     virtual void SetCameraEnabled(bool on) = 0;
 
     virtual void Stop() = 0;

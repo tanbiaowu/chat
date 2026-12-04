@@ -37,6 +37,7 @@ signals:
     void sig_declined();
     void sig_camera_toggled(bool on);
     void sig_mute_toggled(bool muted);   // true=已静音（对方听不到自己）
+    void sig_speaker_toggled(bool muted); // true=已静音（自己听不到对方）
 
 protected:
     void closeEvent(QCloseEvent* event) override;
