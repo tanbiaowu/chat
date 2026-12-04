@@ -1,5 +1,8 @@
 #include "global.h"
 #include <QEventLoop>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QTimer>
 #include <QUuid>
 #include <QPainter>
@@ -36,6 +39,74 @@ QString generateUniqueFileName(const QString& originalName){
      QFileInfo fileInfo(originalName);
      QString extension = fileInfo.suffix();
      return uuid + (extension.isEmpty() ? "" : "." + extension);
+}
+
+//秒数 -> mm:ss，通话时长用
+static QString FormatCallDuration(int seconds)
+{
+    if (seconds < 0) {
+        seconds = 0;
+    }
+    return QStringLiteral("%1:%2")
+        .arg(seconds / 60)
+        .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+}
+
+static bool ParseCallRecord(const QString& content, QJsonObject& out)
+{
+    QJsonParseError perr;
+    const QJsonDocument doc = QJsonDocument::fromJson(content.toUtf8(), &perr);
+    if (perr.error != QJsonParseError::NoError || !doc.isObject()) {
+        return false;
+    }
+    out = doc.object();
+    return true;
+}
+
+QString CallRecordDisplayText(const QString& content)
+{
+    QJsonObject obj;
+    if (!ParseCallRecord(content, obj)) {
+        return QStringLiteral("通话记录");
+    }
+
+    const int reason = obj.value(QStringLiteral("reason")).toInt(0);
+    const int duration = obj.value(QStringLiteral("duration")).toInt(0);
+    const bool answered = obj.value(QStringLiteral("answered")).toInt(0) != 0;
+
+    switch (reason) {
+    case 3: return QStringLiteral("已拒绝");
+    case 4: return QStringLiteral("无人接听");
+    case 5: return QStringLiteral("对方忙线");
+    case 6: return QStringLiteral("已取消");
+    case 8: return QStringLiteral("通话异常结束");
+    case 7:
+        if (answered && duration > 0) {
+            return QStringLiteral("通话中断 · 通话时长 %1").arg(FormatCallDuration(duration));
+        }
+        return QStringLiteral("通话中断");
+    default:
+        break;
+    }
+
+    if (answered) {
+        return QStringLiteral("通话时长 %1").arg(FormatCallDuration(duration));
+    }
+    return QStringLiteral("未接来电");
+}
+
+bool CallRecordIsMissedCall(const QString& content)
+{
+    QJsonObject obj;
+    if (!ParseCallRecord(content, obj)) {
+        return false;
+    }
+    if (obj.value(QStringLiteral("answered")).toInt(0) != 0) {
+        return false;
+    }
+    const int reason = obj.value(QStringLiteral("reason")).toInt(0);
+    //3 拒接 / 4 超时 / 5 忙线 / 6 主叫取消：被叫侧都算“没接到”
+    return reason == 3 || reason == 4 || reason == 5 || reason == 6;
 }
 
 QString generateUniqueIconName(){

@@ -1,5 +1,7 @@
 #include "CallMgr.h"
 #include "const.h"
+#include "data.h"
+#include "utils.h"
 #include "ConfigMgr.h"
 #include "MysqlMgr.h"
 #include "RedisMgr.h"
@@ -11,6 +13,7 @@
 #include <boost/uuid/uuid_io.hpp>
 
 #include <chrono>
+#include <cstdio>
 #include <iostream>
 #include <sstream>
 #include <thread>
@@ -164,7 +167,8 @@ void CallMgr::CrossRelayLoop()
 			std::cout << "cross call relay: session gone, uid:" << uid << std::endl;
 			continue;
 		}
-		session->Send(msg.toStyledString(), ID_NOTIFY_CALL_SIGNAL_REQ);
+		const int req_id = relay.isMember("id") ? relay["id"].asInt() : ID_NOTIFY_CALL_SIGNAL_REQ;
+		session->Send(msg.toStyledString(), req_id);
 	}
 }
 void CallMgr::StartTimerThread()
@@ -428,6 +432,7 @@ void CallMgr::EndCallLocked(CallSession& call, int reason)
 	RedisMgr::GetInstance()->Del(CALL_USER_PREFIX + std::to_string(call.from_uid));
 	RedisMgr::GetInstance()->Del(CALL_USER_PREFIX + std::to_string(call.to_uid));
 	MysqlMgr::GetInstance()->CloseCallRecord(call.call_id, reason, duration);
+	PublishCallRecordLocked(call, reason, duration);
 
 	Json::Value notify;
 	notify["action"] = "hangup";
@@ -458,6 +463,14 @@ void CallMgr::OnUserOffline(int uid)
 
 bool CallMgr::NotifyUser(int uid, const Json::Value& msg)
 {
+	return NotifyUserWith(uid, msg, ID_NOTIFY_CALL_SIGNAL_REQ);
+}
+
+// Same routing as NotifyUser, but the req id is decided by the caller:
+// call signalling -> ID_NOTIFY_CALL_SIGNAL_REQ,
+// call record card -> ID_NOTIFY_TEXT_CHAT_MSG_REQ (rendered in the chat list).
+bool CallMgr::NotifyUserWith(int uid, const Json::Value& msg, int req_id)
+{
 	std::string server_name;
 	if (!RedisMgr::GetInstance()->Get(USERIPPREFIX + std::to_string(uid), server_name)) {
 		return false;
@@ -470,7 +483,7 @@ bool CallMgr::NotifyUser(int uid, const Json::Value& msg)
 		if (!session) {
 			return false;
 		}
-		session->Send(msg.toStyledString(), ID_NOTIFY_CALL_SIGNAL_REQ);
+		session->Send(msg.toStyledString(), req_id);
 		return true;
 	}
 
@@ -479,6 +492,7 @@ bool CallMgr::NotifyUser(int uid, const Json::Value& msg)
 	Json::Value relay;
 	relay["uid"] = uid;
 	relay["msg"] = msg;
+	relay["id"] = req_id;
 	if (RedisMgr::GetInstance()->RPush(CROSS_CALL_QUEUE_PREFIX + server_name,
 		relay.toStyledString())) {
 		return true;
@@ -524,4 +538,64 @@ void CallMgr::EraseCallLocked(const std::string& call_id)
 	}
 
 	_calls.erase(it);
+}
+
+
+// Publish a chat message into the conversation so the client can draw a call card.
+// One row, sender = caller, receiver = callee; both sides are notified.
+// content is compact JSON:
+// {"call":1,"mode":2,"duration":151,"reason":1,"answered":1,"from_uid":..,"to_uid":..}
+void CallMgr::PublishCallRecordLocked(CallSession& call, int reason, int duration)
+{
+	if (call.thread_id <= 0) {
+		return;	// not started from a chat window, nothing to insert
+	}
+
+	const bool answered = (call.answer_ts > 0);
+
+	// Compact JSON built by hand: the bundled jsoncpp has no StreamWriterBuilder.
+	char cbuf[256];
+	std::snprintf(cbuf, sizeof(cbuf),
+		"{\"call\":1,\"mode\":%d,\"duration\":%d,\"reason\":%d,\"answered\":%d,"
+		"\"from_uid\":%d,\"to_uid\":%d}",
+		call.mode, duration, reason, answered ? 1 : 0, call.from_uid, call.to_uid);
+	const std::string content_str = cbuf;
+
+	auto chat_msg = std::make_shared<ChatMessage>();
+	chat_msg->message_id = 0;
+	chat_msg->thread_id = static_cast<int>(call.thread_id);
+	chat_msg->sender_id = call.from_uid;
+	chat_msg->recv_id = call.to_uid;
+	chat_msg->unique_id = call.call_id;
+	chat_msg->content = content_str;
+	chat_msg->chat_time = getCurrentTimestamp();
+	chat_msg->status = 2;
+	chat_msg->msg_type = static_cast<int>(ChatMsgType::CALL);
+
+	if (!MysqlMgr::GetInstance()->AddChatMsg(chat_msg)) {
+		std::cout << "publish call record failed, call_id:" << call.call_id << std::endl;
+		return;
+	}
+
+	Json::Value notify;
+	notify["error"] = ErrorCodes::Success;
+	notify["fromuid"] = call.from_uid;
+	notify["touid"] = call.to_uid;
+	notify["thread_id"] = static_cast<int>(call.thread_id);
+
+	Json::Value item;
+	item["message_id"] = chat_msg->message_id;
+	item["unique_id"] = chat_msg->unique_id;
+	item["content"] = chat_msg->content;
+	item["status"] = chat_msg->status;
+	item["chat_time"] = chat_msg->chat_time;
+	item["msg_type"] = chat_msg->msg_type;
+	notify["chat_datas"].append(item);
+
+	NotifyUserWith(call.from_uid, notify, ID_NOTIFY_TEXT_CHAT_MSG_REQ);
+	NotifyUserWith(call.to_uid, notify, ID_NOTIFY_TEXT_CHAT_MSG_REQ);
+
+	std::cout << "call record published, call_id:" << call.call_id
+		<< " msg_id:" << chat_msg->message_id
+		<< " answered:" << (answered ? 1 : 0) << std::endl;
 }

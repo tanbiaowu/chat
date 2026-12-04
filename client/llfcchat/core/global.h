@@ -276,7 +276,8 @@ enum class ChatMsgType {
     TEXT = 0,
     PIC = 1,
     VIDEO = 2,
-    FILE = 3
+    FILE = 3,
+    CALL = 4      //通话记录卡片，content 是服务端写入的 JSON
 };
 
 
@@ -284,6 +285,14 @@ enum class ChatMsgType {
 extern QString generateUniqueFileName(const QString& originalName);
 
 extern QString generateUniqueIconName();
+
+//通话记录卡片的展示文案。content 是服务端写入的 JSON：
+//{"call":1,"mode":2,"duration":151,"reason":1,"answered":1}
+//reason: 1主叫挂断 2被叫挂断 3拒接 4超时未接 5忙线 6主叫取消 7中断 8异常
+extern QString CallRecordDisplayText(const QString& content);
+
+//是否属于“未接来电”（无人接听/超时/忙线/对方取消），用于会话列表红点
+extern bool CallRecordIsMissedCall(const QString& content);
 
 struct DownloadInfo {
     QString _name;

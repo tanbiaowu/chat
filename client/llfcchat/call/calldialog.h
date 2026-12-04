@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QSoundEffect>
 #include <QTimer>
+#include "irtcengine.h"
 
 class QLabel;
 class QPushButton;
@@ -31,6 +32,9 @@ public:
     void SetVideoFrame(const QImage& frame, bool is_local);
     void SetCameraOn(bool on);
     bool CameraOn() const { return _camera_on; }
+
+    //通话质量：码率 / RTT / 丢包 / 编码（P5）
+    void SetCallStats(const RtcCallStats& st);
 
 signals:
     void sig_accepted();
@@ -60,6 +64,7 @@ private:
     QLabel* _name_label = nullptr;       // 对方名字
     QLabel* _status_label = nullptr;     // 状态文字
     QLabel* _timer_label = nullptr;      // 通话计时 mm:ss
+    QLabel* _stats_label = nullptr;      // 通话质量（P5）
     QLabel* _remote_video = nullptr;     // 远端画面（视频模式铺满）
     QLabel* _local_video = nullptr;      // 本地预览小窗（右上角）
     bool _swapped = false;               // 主视频和小窗是否交换了

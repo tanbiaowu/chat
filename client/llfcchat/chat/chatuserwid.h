@@ -20,6 +20,8 @@ public:
     void SetChatData(std::shared_ptr<ChatThreadData> chat_data);
     std::shared_ptr<ChatThreadData> GetChatData();
     void ShowRedPoint(bool bshow);
+    //只改最后一条消息的文字（通话记录等不需要重建整个 wIdget）
+    void SetLastMsgText(const QString& text);
     void updateLastMsg(std::vector<std::shared_ptr<TextChatData>> msgs);
     void LoadHeadIcon(QString avatarPath, QLabel* icon_label, QString file_name, QString req_type);
 private:

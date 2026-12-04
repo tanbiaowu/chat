@@ -272,6 +272,7 @@ void ChatDialog::slot_item_clicked(QListWidgetItem* item)
 		qDebug() << "contact user item clicked ";
 
 		auto chat_wid = qobject_cast<ChatUserWid*>(customItem);
+		chat_wid->ShowRedPoint(false);   //点开会话就清掉未接红点
 		auto chat_data = chat_wid->GetChatData();
 		//跳转到聊天界面
 		ui->chat_page->SetChatData(chat_data);
@@ -288,8 +289,33 @@ void ChatDialog::slot_text_chat_msg(std::vector<std::shared_ptr<TextChatData>> m
 		//更新数据
 		auto thread_id = msg->GetThreadId();
 		auto thread_data = UserMgr::GetInstance()->GetChatThreadByThreadId(thread_id);
+		if (thread_data == nullptr) {
+			qWarning() << "chat thread not found, thread_id:" << thread_id;
+			continue;
+		}
 
 		thread_data->AddMsg(msg);
+
+		//通话记录：同步会话列表预览；别人打的未接来电在会话项上打红点
+		if (msg->GetMsgType() == ChatMsgType::CALL) {
+			const QString preview = QStringLiteral("通话 ") + CallRecordDisplayText(msg->GetMsgContent());
+			auto self_uid = UserMgr::GetInstance()->GetUid();
+			const bool missed = (msg->GetSendUid() != self_uid) && CallRecordIsMissedCall(msg->GetMsgContent());
+			for (int i = 0; i < ui->chat_user_list->count(); ++i) {
+				auto* wid = qobject_cast<ChatUserWid*>(ui->chat_user_list->itemWidget(ui->chat_user_list->item(i)));
+				if (wid == nullptr || wid->GetChatData() == nullptr) {
+					continue;
+				}
+				if (wid->GetChatData()->GetThreadId() != thread_id) {
+					continue;
+				}
+				wid->SetLastMsgText(preview);
+				if (missed && thread_id != _cur_chat_thread_id) {
+					wid->ShowRedPoint(true);
+				}
+				break;
+			}
+		}
 
 		if (_cur_chat_thread_id != thread_id) {
 			continue;

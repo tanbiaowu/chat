@@ -59,6 +59,8 @@ private:
 
 	// 向指定用户推送通话信令：本服直接查 session，跨服写入对方服务器的 Redis 队列
 	bool NotifyUser(int uid, const Json::Value& msg);
+	bool NotifyUserWith(int uid, const Json::Value& msg, int req_id);
+	void PublishCallRecordLocked(CallSession& call, int reason, int duration);
 
 	std::shared_ptr<CallSession> FindByUserLocked(int uid);
 	void EraseCallLocked(const std::string& call_id);

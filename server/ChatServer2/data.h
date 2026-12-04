@@ -61,5 +61,6 @@ enum class ChatMsgType {
 	TEXT = 0,
 	PIC = 1,
 	VIDEO = 2,
-	FILE = 3
+	FILE = 3,
+	CALL = 4
 };

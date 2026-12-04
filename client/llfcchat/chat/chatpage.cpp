@@ -5,6 +5,7 @@
 #include "ChatItemBase.h"
 #include "TextBubble.h"
 #include "PictureBubble.h"
+#include "CallRecordCard.h"
 #include "applyfrienditem.h"
 #include "usermgr.h"
 #include <QJsonArray>
@@ -76,6 +77,12 @@ void ChatPage::SetChatData(std::shared_ptr<ChatThreadData> chat_data) {
 
 void ChatPage::AppendChatMsg(std::shared_ptr<ChatDataBase> msg, bool rsp)
 {
+    //通话记录卡片：居中一条，不套左右气泡和头像，也不进未回复状态管理
+    if (msg->GetMsgType() == ChatMsgType::CALL) {
+        ui->chat_data_list->appendChatItem(new CallRecordCard(msg->GetMsgContent()));
+        return;
+    }
+
     auto self_info = UserMgr::GetInstance()->GetUserInfo();
     ChatRole role;
     if (msg->GetSendUid() == self_info->_uid) {

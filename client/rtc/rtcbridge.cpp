@@ -324,6 +324,11 @@ struct Core : public webrtc::PeerConnectionObserver, public webrtc::RefCountInte
     bool muted = false;
     int max_bitrate_kbps = 0;
 
+    // 统计相邻两次采样的基准，用来算码率
+    std::atomic<int64_t> stats_prev_ms{0};
+    std::atomic<uint64_t> stats_prev_sent{0};
+    std::atomic<uint64_t> stats_prev_recv{0};
+    std::mutex stats_mu;
     std::string stats_json = "{}";
     std::string devices_json = "[]";
     mutable std::atomic<int> refs{0};
@@ -673,6 +678,77 @@ struct StatsDump : public webrtc::RTCStatsCollectorCallback {
                       "stats: send_bytes=%llu recv_bytes=%llu mic_level=%.2f remote_level=%.2f",
                       (unsigned long long)sent, (unsigned long long)recv, mic, remote);
         core->EmitLog(1, buf);
+
+        // ---- P5：把码率 / RTT / 丢包 / 编码算出来，真正回吐给上层 ----
+        // 之前这里只打日志，cbs.on_stats 从来没被调用过，质量面板拿不到任何数据。
+        const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                   std::chrono::steady_clock::now().time_since_epoch())
+                                   .count();
+        const int64_t prev_ms = core->stats_prev_ms.load(std::memory_order_relaxed);
+        const uint64_t prev_sent = core->stats_prev_sent.load(std::memory_order_relaxed);
+        const uint64_t prev_recv = core->stats_prev_recv.load(std::memory_order_relaxed);
+        core->stats_prev_ms.store(now_ms, std::memory_order_relaxed);
+        core->stats_prev_sent.store(sent, std::memory_order_relaxed);
+        core->stats_prev_recv.store(recv, std::memory_order_relaxed);
+
+        int bitrate_kbps = 0;
+        if (prev_ms > 0 && now_ms > prev_ms) {
+            const uint64_t d_sent = sent >= prev_sent ? sent - prev_sent : 0;
+            const uint64_t d_recv = recv >= prev_recv ? recv - prev_recv : 0;
+            const double secs = static_cast<double>(now_ms - prev_ms) / 1000.0;
+            bitrate_kbps = static_cast<int>(static_cast<double>(d_sent) * 8.0 / 1000.0 / secs) +
+                           static_cast<int>(static_cast<double>(d_recv) * 8.0 / 1000.0 / secs);
+        }
+
+        int rtt_ms = 0;
+        for (const webrtc::RTCIceCandidatePairStats* p :
+             report->GetStatsOfType<webrtc::RTCIceCandidatePairStats>()) {
+            if (!p->current_round_trip_time) continue;
+            const double ms = *p->current_round_trip_time * 1000.0;
+            if (ms > 0 && (rtt_ms == 0 || static_cast<int>(ms) < rtt_ms)) {
+                rtt_ms = static_cast<int>(ms);
+            }
+        }
+
+        int64_t lost = 0;
+        int64_t got = 0;
+        for (const webrtc::RTCInboundRtpStreamStats* s :
+             report->GetStatsOfType<webrtc::RTCInboundRtpStreamStats>()) {
+            if (s->packets_lost) lost += *s->packets_lost;
+            if (s->packets_received) got += *s->packets_received;
+        }
+        int loss_permille = 0;
+        if (got + lost > 0) {
+            loss_permille = static_cast<int>(static_cast<double>(lost) * 1000.0 /
+                                             static_cast<double>(got + lost));
+        }
+
+        std::string codec;
+        for (const webrtc::RTCOutboundRtpStreamStats* s :
+             report->GetStatsOfType<webrtc::RTCOutboundRtpStreamStats>()) {
+            if (!s->codec_id) continue;
+            const webrtc::RTCStats* cs = report->Get(*s->codec_id);
+            if (!cs || cs->type() != webrtc::RTCCodecStats::kType) continue;
+            // cast_to 返回的是引用，类型已用 type() 校验过
+            const webrtc::RTCCodecStats& cstats = cs->cast_to<webrtc::RTCCodecStats>();
+            if (cstats.mime_type && !cstats.mime_type->empty()) {
+                codec = *cstats.mime_type;
+                break;
+            }
+        }
+
+        char sbuf[256];
+        std::snprintf(sbuf, sizeof(sbuf),
+                      "{\"bitrate_kbps\":%d,\"rtt_ms\":%d,\"loss_rate\":%.3f,\"codec\":\"%s\"}",
+                      bitrate_kbps, rtt_ms, static_cast<double>(loss_permille) / 1000.0, codec.c_str());
+        {
+            std::lock_guard<std::mutex> lk(core->stats_mu);
+            core->stats_json = sbuf;
+        }
+
+        if (core->cbs.on_stats) {
+            core->cbs.on_stats(core->user, bitrate_kbps, rtt_ms, loss_permille, codec.c_str());
+        }
     }
 };
 
@@ -686,11 +762,13 @@ void Core::StartStatsPoll() {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }
             if (stats_stop) break;
-            OnSignaling([this]() {
-                if (!pc) return;
+            // keep 保证这一轮 GetStats 的回调落地之前 Core 还活着
+            scoped_refptr<Core> keep(this);
+            OnSignaling([keep]() {
+                if (!keep->pc) return;
                 scoped_refptr<StatsDump> d(new StatsDump());
-                d->core = this;
-                pc->GetStats(d.get());
+                d->core = keep.get();
+                keep->pc->GetStats(d.get());
             });
         }
     });
@@ -698,11 +776,11 @@ void Core::StartStatsPoll() {
 
 void Core::StopStatsPoll() {
     stats_stop = true;
-    // 注意：不能在这里 join——统计线程正阻塞在信令线程的 BlockingCall 里，
-    // 而 StopStatsPoll 本身就跑在信令线程上，join 必然自死锁。detach 即可，
-    // 循环每 100ms 检查一次 stats_stop，GetStats 很快就会退出。
+    // 这里只从 Qt 主线程调用（llfc_rtc_stop / destroy），不在信令线程上，
+    // 所以 join 不会自死锁。之前用 detach，统计线程会在 Core 被 delete 之后
+    // 继续读 stats_stop，挂断瞬间就可能访问已释放内存。
     if (stats_thread.joinable()) {
-        stats_thread.detach();
+        stats_thread.join();
     }
 }
 

@@ -145,6 +145,14 @@ void CallDialog::SetupUi()
     _timer_label->hide();
     root->addWidget(_timer_label);
 
+    //通话质量一行（P5）：接通后由 CallMgr 每秒推一次
+    _stats_label = new QLabel(card);
+    _stats_label->setObjectName(QStringLiteral("stats"));
+    _stats_label->setAlignment(Qt::AlignHCenter);
+    _stats_label->setStyleSheet(QStringLiteral("color: #8C8C8C; font-size: 11px;"));
+    _stats_label->hide();
+    root->addWidget(_stats_label);
+
     root->addStretch(2);
 
     // ===== 来电/去电按钮行：拒绝 + 接听（圆形图标，下面文字）=====
@@ -596,6 +604,33 @@ void CallDialog::StartRing()
 {
     _ring_effect.setLoopCount(QSoundEffect::Infinite);
     _ring_effect.play();
+}
+
+void CallDialog::SetCallStats(const RtcCallStats& st)
+{
+    if (_stats_label == nullptr) {
+        return;
+    }
+    if (st.bitrate_kbps <= 0 && st.rtt_ms <= 0) {
+        return;   //还没采到第一份数据，保持隐藏
+    }
+
+    QStringList parts;
+    if (st.bitrate_kbps > 0) {
+        parts << QStringLiteral("%1 kbps").arg(st.bitrate_kbps);
+    }
+    if (st.rtt_ms > 0) {
+        parts << QStringLiteral("RTT %1 ms").arg(st.rtt_ms);
+    }
+    parts << QStringLiteral("丢包 %1%").arg(QString::number(st.loss_rate * 100.0, 'f', 1));
+    if (!st.codec.isEmpty()) {
+        parts << st.codec;
+    }
+    if (st.relay_used) {
+        parts << QStringLiteral("中继");
+    }
+    _stats_label->setText(parts.join(QStringLiteral("  ·  ")));
+    _stats_label->show();
 }
 
 void CallDialog::StopRing()

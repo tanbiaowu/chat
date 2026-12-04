@@ -25,6 +25,11 @@ QSize ChatUserWid::sizeHint() const
     return QSize(250, 70); // 返回自定义的尺寸
 }
 
+void ChatUserWid::SetLastMsgText(const QString& text)
+{
+    ui->user_chat_lb->setText(text);
+}
+
 void ChatUserWid::SetChatData(std::shared_ptr<ChatThreadData> chat_data) {
     _chat_data = chat_data;
     auto other_id = _chat_data->GetOtherId();

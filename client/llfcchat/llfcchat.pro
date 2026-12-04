@@ -43,6 +43,7 @@ SOURCES += \
     bubbles/ChatItemBase.cpp \
     bubbles/TextBubble.cpp \
     bubbles/PictureBubble.cpp \
+    bubbles/CallRecordCard.cpp \
     bubbles/MessageTextEdit.cpp \
     chat/chatdialog.cpp \
     chat/chatpage.cpp \
@@ -101,6 +102,7 @@ HEADERS += \
     bubbles/ChatItemBase.h \
     bubbles/TextBubble.h \
     bubbles/PictureBubble.h \
+    bubbles/CallRecordCard.h \
     bubbles/MessageTextEdit.h \
     chat/chatdialog.h \
     chat/chatpage.h \

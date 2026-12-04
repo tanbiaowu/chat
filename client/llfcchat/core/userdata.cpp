@@ -49,7 +49,13 @@ QString ChatDataBase::GetUniqueId()
 void ChatThreadData::AddMsg(std::shared_ptr<ChatDataBase> msg)
 {
     _msg_map.insert(msg->GetMsgId(), msg); 
-    _last_msg = msg->GetMsgContent();
+    if (msg->GetMsgType() == ChatMsgType::CALL) {
+        //会话列表预览不能直接显示 JSON
+        _last_msg = QStringLiteral("通话 ") + CallRecordDisplayText(msg->GetMsgContent());
+    }
+    else {
+        _last_msg = msg->GetMsgContent();
+    }
     _last_msg_id = msg->GetMsgId();
 }
 

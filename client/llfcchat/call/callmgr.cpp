@@ -94,6 +94,13 @@ void CallMgr::EnsureRtcEngine()
             _dialog->SetVideoFrame(img, is_local);
         }
     };
+
+    // P5：质量数据（码率/RTT/丢包/编码），每秒一次，只在通话中刷新
+    _rtc->on_stats = [this](const RtcCallStats& st) {
+        if (_dialog && _state == State::Connected) {
+            _dialog->SetCallStats(st);
+        }
+    };
 }
 
 void CallMgr::StartMedia(const QJsonArray& ice_servers)

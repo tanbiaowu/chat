@@ -512,8 +512,10 @@ void TcpMgr::initHandlers()
             auto msg_content = data["content"].toString();
             QString chat_time = data["chat_time"].toString();
             int status = data["status"].toInt();
+            int msg_type = data["msg_type"].toInt();
+            ChatMsgType type = (msg_type == int(ChatMsgType::CALL)) ? ChatMsgType::CALL : ChatMsgType::TEXT;
             auto chat_data = std::make_shared<TextChatData>(msg_id,unique_id, thread_id, ChatFormType::PRIVATE,
-                ChatMsgType::TEXT, msg_content, sender, status, chat_time);
+                type, msg_content, sender, status, chat_time);
             chat_datas.push_back(chat_data);
         }
 
@@ -562,8 +564,10 @@ void TcpMgr::initHandlers()
             auto msg_content = data["content"].toString();
             QString chat_time = data["chat_time"].toString();
             int status = data["status"].toInt();
+            int msg_type = data["msg_type"].toInt();
+            ChatMsgType type = (msg_type == int(ChatMsgType::CALL)) ? ChatMsgType::CALL : ChatMsgType::TEXT;
             auto chat_data = std::make_shared<TextChatData>(msg_id, unique_id, thread_id, ChatFormType::PRIVATE,
-                ChatMsgType::TEXT, msg_content, sender, status, chat_time);
+                type, msg_content, sender, status, chat_time);
             chat_datas.push_back(chat_data);
         }
 
@@ -769,6 +773,12 @@ void TcpMgr::initHandlers()
             int status = data["status"].toInt();
             int msg_type = data["msg_type"].toInt();
             int recv_id = data["receiver"].toInt();
+            if (msg_type == int(ChatMsgType::CALL)) {
+                auto call_chat_data = std::make_shared<TextChatData>(msg_id, thread_id, ChatFormType::PRIVATE,
+                    ChatMsgType::CALL, msg_content, send_uid, status, chat_time);
+                chat_datas.push_back(call_chat_data);
+                continue;
+            }
             if (msg_type == int(ChatMsgType::TEXT)) {
                 auto chat_data = std::make_shared<TextChatData>(msg_id, thread_id, ChatFormType::PRIVATE,
                     ChatMsgType::TEXT, msg_content, send_uid, status, chat_time);
