@@ -1,31 +1,25 @@
 #ifndef CALLRECORDCARD_H
 #define CALLRECORDCARD_H
 
+#include "BubbleFrame.h"
 #include <QString>
-#include <QWidget>
 
 class QLabel;
 
-// 通话记录卡片（P4）
+// 通话记录气泡（P4，微信样式）
 //
-// 聊天窗口里居中显示的一条灰底胶囊，不套左右气泡、不带头像：
-//   语音通话 · 通话时长 02:31
-//   视频通话 · 未接来电
-//
-// content 是服务端随消息落库的 JSON：
-//   {"call":1,"mode":2,"duration":151,"reason":1,"answered":1,"from_uid":..,"to_uid":..}
-// 展示文案统一由 global.h 的 CallRecordDisplayText() 决定，和会话列表预览保持一致。
-class CallRecordCard : public QWidget
+// 继承 BubbleFrame，由 ChatItemBase 包一层：
+//   头像 + 名字 + 气泡 + 左右方向，全部复用普通消息那套。
+// 气泡内是「电话图标 + 通话时长 / 未接来电」。
+class CallRecordCard : public BubbleFrame
 {
     Q_OBJECT
 public:
-    explicit CallRecordCard(const QString& content, QWidget* parent = nullptr);
-
-    QString DisplayText() const { return _text; }
+    explicit CallRecordCard(ChatRole role, const QString& content, QWidget* parent = nullptr);
 
 private:
-    QLabel* _label = nullptr;
-    QString _text;
+    QLabel* _icon_label = nullptr;
+    QLabel* _text_label = nullptr;
 };
 
 #endif // CALLRECORDCARD_H

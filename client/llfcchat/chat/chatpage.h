@@ -31,7 +31,6 @@ protected:
 private slots:
     void on_send_btn_clicked();
 
-    void on_receive_btn_clicked();
 
     //标题栏通话按钮：弹出语音/视频通话下拉菜单
     void on_call_btn_clicked();

@@ -1,4 +1,5 @@
 #include "chatdialog.h"
+#include "SettingsDialog.h"
 #include "ui_chatdialog.h"
 #include <QAction>
 #include "chatuserwid.h"
@@ -871,13 +872,9 @@ void ChatDialog::slot_side_contact() {
 }
 
 void ChatDialog::slot_side_setting() {
-	qDebug() << "receive side setting clicked";
-	ClearLabelState(ui->side_settings_lb);
-	//设置
-	ui->stackedWidget->setCurrentWidget(ui->user_info_page);
-
-	_state = ChatUIMode::SettingsMode;
-	ShowSearch(false);
+	// 设置改成弹出窗口，不再占用右侧 stackedWidget
+	SettingsDialog dlg(this);
+	dlg.exec();
 }
 
 void ChatDialog::slot_text_changed(const QString& str)

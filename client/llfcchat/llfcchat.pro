@@ -14,7 +14,7 @@ RC_ICONS = icon.ico
 DESTDIR = ./bin
 
 # 头文件搜索路径
-INCLUDEPATH += core network login mainwindow chat bubbles contacts widgets call
+INCLUDEPATH += core network login mainwindow chat bubbles contacts widgets call settings
 # llfcrtc.dll 的纯 C ABI 头（rtcbridge.h），DLL 本身由 rtc/build_rtc.bat 产出
 INCLUDEPATH += $$PWD/../rtc
 
@@ -25,6 +25,7 @@ CONFIG += c++11
 SOURCES += \
     main.cpp \
     core/global.cpp \
+    core/shortcutcfg.cpp \
     core/loginhistory.cpp \
     core/userdata.cpp \
     core/usermgr.cpp \
@@ -44,6 +45,8 @@ SOURCES += \
     bubbles/TextBubble.cpp \
     bubbles/PictureBubble.cpp \
     bubbles/CallRecordCard.cpp \
+    settings/SettingsDialog.cpp \
+    settings/ShortcutKeyEdit.cpp \
     bubbles/MessageTextEdit.cpp \
     chat/chatdialog.cpp \
     chat/chatpage.cpp \
@@ -81,6 +84,7 @@ SOURCES += \
 
 HEADERS += \
     core/global.h \
+    core/shortcutcfg.h \
     core/loginhistory.h \
     core/singleton.h \
     core/userdata.h \
@@ -103,6 +107,8 @@ HEADERS += \
     bubbles/TextBubble.h \
     bubbles/PictureBubble.h \
     bubbles/CallRecordCard.h \
+    settings/SettingsDialog.h \
+    settings/ShortcutKeyEdit.h \
     bubbles/MessageTextEdit.h \
     chat/chatdialog.h \
     chat/chatpage.h \

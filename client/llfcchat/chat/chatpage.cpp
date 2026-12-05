@@ -6,6 +6,7 @@
 #include "TextBubble.h"
 #include "PictureBubble.h"
 #include "CallRecordCard.h"
+#include "MessageTextEdit.h"
 #include "applyfrienditem.h"
 #include "usermgr.h"
 #include <QJsonArray>
@@ -24,8 +25,9 @@ ChatPage::ChatPage(QWidget *parent) :
     ui(new Ui::ChatPage)
 {
     ui->setupUi(this);
+    // Enter / Ctrl+Enter 发送：键位由设置页的发送快捷键决定
+    connect(ui->chatEdit, &MessageTextEdit::send, this, &ChatPage::on_send_btn_clicked);
     //设置按钮样式
-    ui->receive_btn->SetState("normal","hover","press");
     ui->send_btn->SetState("normal","hover","press");
 
     //设置图标样式
@@ -77,12 +79,6 @@ void ChatPage::SetChatData(std::shared_ptr<ChatThreadData> chat_data) {
 
 void ChatPage::AppendChatMsg(std::shared_ptr<ChatDataBase> msg, bool rsp)
 {
-    //通话记录卡片：居中一条，不套左右气泡和头像，也不进未回复状态管理
-    if (msg->GetMsgType() == ChatMsgType::CALL) {
-        ui->chat_data_list->appendChatItem(new CallRecordCard(msg->GetMsgContent()));
-        return;
-    }
-
     auto self_info = UserMgr::GetInstance()->GetUserInfo();
     ChatRole role;
     if (msg->GetSendUid() == self_info->_uid) {
@@ -107,11 +103,16 @@ void ChatPage::AppendChatMsg(std::shared_ptr<ChatDataBase> msg, bool rsp)
                 this, &ChatPage::on_clicked_resume);
         }
      
+        if (msg->GetMsgType() == ChatMsgType::CALL) {
+            pBubble = new CallRecordCard(role, msg->GetMsgContent());
+        }
         pChatItem->setWidget(pBubble);
-        auto status = msg->GetStatus();
-        pChatItem->setStatus(status);
+        if (msg->GetMsgType() != ChatMsgType::CALL) {
+            auto status = msg->GetStatus();
+            pChatItem->setStatus(status);
+        }
         ui->chat_data_list->appendChatItem(pChatItem);
-        if (rsp) {
+        if (rsp && msg->GetMsgType() != ChatMsgType::CALL) {
             _base_item_map[msg->GetMsgId()] = pChatItem;
         }
         else {
@@ -179,11 +180,16 @@ void ChatPage::AppendChatMsg(std::shared_ptr<ChatDataBase> msg, bool rsp)
             connect(dynamic_cast<PictureBubble*>(pBubble), &PictureBubble::resumeRequested,
                 this, &ChatPage::on_clicked_resume);
         }
+        if (msg->GetMsgType() == ChatMsgType::CALL) {
+            pBubble = new CallRecordCard(role, msg->GetMsgContent());
+        }
         pChatItem->setWidget(pBubble);
-        auto status = msg->GetStatus();
-        pChatItem->setStatus(status);
+        if (msg->GetMsgType() != ChatMsgType::CALL) {
+            auto status = msg->GetStatus();
+            pChatItem->setStatus(status);
+        }
         ui->chat_data_list->appendChatItem(pChatItem);
-        if (rsp) {
+        if (rsp && msg->GetMsgType() != ChatMsgType::CALL) {
             _base_item_map[msg->GetMsgId()] = pChatItem;
         }
         else {
@@ -218,11 +224,18 @@ void ChatPage::AppendOtherMsg(std::shared_ptr<ChatDataBase> msg) {
                 this, &ChatPage::on_clicked_resume);
         }
 
+        if (msg->GetMsgType() == ChatMsgType::CALL) {
+            pBubble = new CallRecordCard(role, msg->GetMsgContent());
+        }
         pChatItem->setWidget(pBubble);
-        auto status = msg->GetStatus();
-        pChatItem->setStatus(status);
+        if (msg->GetMsgType() != ChatMsgType::CALL) {
+            auto status = msg->GetStatus();
+            pChatItem->setStatus(status);
+        }
         ui->chat_data_list->appendChatItem(pChatItem);
-        _base_item_map[msg->GetMsgId()] = pChatItem;
+        if (msg->GetMsgType() != ChatMsgType::CALL) {
+            _base_item_map[msg->GetMsgId()] = pChatItem;
+        }
     }
     else {
         role = ChatRole::Other;
@@ -283,11 +296,18 @@ void ChatPage::AppendOtherMsg(std::shared_ptr<ChatDataBase> msg) {
             connect(dynamic_cast<PictureBubble*>(pBubble), &PictureBubble::resumeRequested,
                 this, &ChatPage::on_clicked_resume);
         }
+        if (msg->GetMsgType() == ChatMsgType::CALL) {
+            pBubble = new CallRecordCard(role, msg->GetMsgContent());
+        }
         pChatItem->setWidget(pBubble);
-        auto status = msg->GetStatus();
-        pChatItem->setStatus(status);
+        if (msg->GetMsgType() != ChatMsgType::CALL) {
+            auto status = msg->GetStatus();
+            pChatItem->setStatus(status);
+        }
         ui->chat_data_list->appendChatItem(pChatItem);
-        _base_item_map[msg->GetMsgId()] = pChatItem;
+        if (msg->GetMsgType() != ChatMsgType::CALL) {
+            _base_item_map[msg->GetMsgId()] = pChatItem;
+        }
     }
 }
 
@@ -598,43 +618,6 @@ void ChatPage::on_call_btn_clicked()
         CallMgr::GetInstance()->StartCall(other_id, 1, thread_id);
     } else if (chosen == video) {
         CallMgr::GetInstance()->StartCall(other_id, 2, thread_id);
-    }
-}
-
-void ChatPage::on_receive_btn_clicked()
-{
-    auto pTextEdit = ui->chatEdit;
-    ChatRole role = ChatRole::Other;
-    auto friend_info = UserMgr::GetInstance()->GetFriendById(_chat_data->GetOtherId());
-    QString userName = friend_info->_name;
-    QString userIcon = friend_info->_icon;
-
-    const QVector<std::shared_ptr<MsgInfo>>& msgList = pTextEdit->getMsgList();
-    for(int i=0; i<msgList.size(); ++i)
-    {
-        MsgType type = msgList[i]->_msg_type;
-        ChatItemBase *pChatItem = new ChatItemBase(role);
-        pChatItem->setUserName(userName);
-        pChatItem->setUserIcon(QPixmap(userIcon));
-        QWidget *pBubble = nullptr;
-        if(type == MsgType::TEXT_MSG)
-        {
-            pBubble = new TextBubble(role, msgList[i]->_text_or_url);
-        }
-        else if(type == MsgType::IMG_MSG)
-        {
-            pBubble = new PictureBubble(QPixmap(msgList[i]->_text_or_url) , role, msgList[i]->_total_size);
-        }
-        else if(type == MsgType::FILE_MSG)
-        {
-
-        }
-        if(pBubble != nullptr)
-        {
-            pChatItem->setWidget(pBubble);
-            pChatItem->setStatus(2);
-            ui->chat_data_list->appendChatItem(pChatItem);
-        }
     }
 }
 

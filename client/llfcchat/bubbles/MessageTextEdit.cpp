@@ -1,4 +1,5 @@
 #include "MessageTextEdit.h"
+#include "shortcutcfg.h"
 #include <QDebug>
 #include <QMessageBox>
 #include <QDir>
@@ -85,7 +86,8 @@ void MessageTextEdit::dropEvent(QDropEvent *event)
 
 void MessageTextEdit::keyPressEvent(QKeyEvent *e)
 {
-    if((e->key()==Qt::Key_Enter||e->key()==Qt::Key_Return)&& !(e->modifiers() & Qt::ShiftModifier))
+    // 发送键可在设置里配成 Enter 或 Ctrl + Enter
+    if (SendShortcut::Match(e))
     {
         emit send();
         return;
